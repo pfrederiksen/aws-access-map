@@ -6,12 +6,12 @@ This project has comprehensive documentation organized by audience and purpose.
 
 ## For Users
 
-### [README.md](README.md) - Start Here! 📖
+### [README.md](../../README.md) - Start Here! 📖
 **Purpose:** Main documentation for users of aws-access-map
 
 **Read this if:** You want to understand what aws-access-map does and why it's useful.
 
-### [EXAMPLES.md](EXAMPLES.md) - Copy-Paste Examples 📋
+### [EXAMPLES.md](../usage/EXAMPLES.md) - Copy-Paste Examples 📋
 **Purpose:** Quick reference with runnable examples
 
 **Contains:**
@@ -28,7 +28,7 @@ This project has comprehensive documentation organized by audience and purpose.
 
 **Read this if:** You want to copy-paste commands and start using the tool immediately.
 
-### [COST.md](COST.md) - Cost Breakdown 💰
+### [COST.md](../usage/COST.md) - Cost Breakdown 💰
 **Purpose:** Detailed analysis of costs to run the tool
 
 **Contains:**
@@ -42,7 +42,7 @@ This project has comprehensive documentation organized by audience and purpose.
 
 **TL;DR:** ✅ Completely free. IAM API calls have no charge in AWS.
 
-### Back to [README.md](README.md) for full context
+### Back to [README.md](../../README.md) for full context
 
 **README also contains:**
 - Why this tool exists (real-world scenarios)
@@ -64,7 +64,7 @@ This project has comprehensive documentation organized by audience and purpose.
 
 ## For Contributors
 
-### [CONTRIBUTING.md](CONTRIBUTING.md) - How to Help 🤝
+### [CONTRIBUTING.md](../../CONTRIBUTING.md) - How to Help 🤝
 **Purpose:** Guide for contributing code, docs, or bug reports
 
 **Contains:**
@@ -100,7 +100,7 @@ This project has comprehensive documentation organized by audience and purpose.
 
 ## For Testers
 
-### [TESTING.md](TESTING.md) - Test Results & Known Issues 🧪
+### [TESTING.md](../development/TESTING.md) - Test Results & Known Issues 🧪
 **Purpose:** Real-world testing results and current limitations
 
 **Contains:**
