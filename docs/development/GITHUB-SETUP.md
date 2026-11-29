@@ -37,11 +37,6 @@
 - ✅ `devops` - DevOps workflow
 - ✅ `security-audit` - Audit capabilities
 
-### Claude Code Integration
-- ✅ **Git config**: Set author to Paul Frederiksen <paul@paulfrederiksen.com>
-- ✅ **Pre-commit hook**: Rebuilds binary before commit (`.claude.json`)
-- ✅ **Co-authorship**: All commits include "Co-Authored-By: Claude Sonnet 4.5"
-
 ---
 
 ## 📂 Repository Contents
@@ -59,7 +54,7 @@
 - `EXAMPLES.md` (6.2K) - Copy-paste examples
 - `COST.md` (3.7K) - Cost breakdown
 - `CONTRIBUTING.md` (5.0K) - Contributor guide
-- `CLAUDE.md` (11K) - Architecture deep dive
+- `docs/development/ARCHITECTURE.md` (11K) - Architecture deep dive
 - `TESTING.md` (4.1K) - Test results
 - `DOC-SUMMARY.md` (5.3K) - Doc navigation
 - `MVP-CHECKLIST.md` - Readiness assessment
@@ -70,7 +65,6 @@
 - `Makefile` - Build automation
 - `go.mod` / `go.sum` - Go dependencies
 - `.gitignore` - Git ignore rules
-- `.claude.json` - Claude Code config
 
 ### Test Data
 - `testdata/example-policy.json` - Example IAM policy

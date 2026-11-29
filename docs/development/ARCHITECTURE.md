@@ -1,6 +1,6 @@
-# CLAUDE.md - Development Guide
+# Architecture and Development Guide
 
-This document contains architecture decisions, development patterns, and context for working on aws-access-map with Claude Code or other AI assistants.
+This document contains architecture decisions, development patterns, and context for working on aws-access-map.
 
 ## Project Vision
 

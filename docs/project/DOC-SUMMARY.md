@@ -77,7 +77,7 @@ This project has comprehensive documentation organized by audience and purpose.
 
 **Read this if:** You want to contribute to the project.
 
-### [CLAUDE.md](CLAUDE.md) - Architecture Deep Dive 🏗️
+### [ARCHITECTURE.md](../development/ARCHITECTURE.md) - Architecture Deep Dive 🏗️
 **Purpose:** Detailed architecture and design decisions for developers
 
 **Contains:**
@@ -128,10 +128,10 @@ Quick Start Flow:
 EXAMPLES.md → Copy command → Run → Success!
 
 Contributor Flow:
-README.md → CONTRIBUTING.md → CLAUDE.md → EXAMPLES.md (see what works) → Start coding
+README.md → CONTRIBUTING.md → ARCHITECTURE.md → EXAMPLES.md (see what works) → Start coding
 
 Deep Dive Flow:
-README.md → CLAUDE.md → TESTING.md → EXAMPLES.md → Source code
+README.md → ARCHITECTURE.md → TESTING.md → EXAMPLES.md → Source code
 ```
 
 ## Quick Reference
@@ -145,10 +145,10 @@ README.md → CLAUDE.md → TESTING.md → EXAMPLES.md → Source code
 | How do I debug Lambda permissions? | EXAMPLES.md (Debugging) |
 | Can it handle S3 policies? | README.md (Current Status) or TESTING.md |
 | How do I contribute? | CONTRIBUTING.md |
-| Why use a graph model? | CLAUDE.md (Architecture Decisions) |
-| What's the roadmap? | README.md (Roadmap) or CLAUDE.md (Implementation Priorities) |
+| Why use a graph model? | ARCHITECTURE.md (Architecture Decisions) |
+| What's the roadmap? | README.md (Roadmap) or ARCHITECTURE.md (Implementation Priorities) |
 | What doesn't work yet? | README.md (Limitations) or TESTING.md |
-| How do I add S3 support? | CONTRIBUTING.md (Example) or CLAUDE.md (Example Session) |
+| How do I add S3 support? | CONTRIBUTING.md (Example) or ARCHITECTURE.md (Example Session) |
 | CI/CD integration examples? | EXAMPLES.md (CI/CD Integration) |
 | Incident response playbook? | EXAMPLES.md (Incident Response) |
 
@@ -156,17 +156,17 @@ README.md → CLAUDE.md → TESTING.md → EXAMPLES.md → Source code
 
 When making changes, update:
 
-- **New feature**: README.md (commands), CLAUDE.md (implementation notes), CONTRIBUTING.md (example if major)
+- **New feature**: README.md (commands), ARCHITECTURE.md (implementation notes), CONTRIBUTING.md (example if major)
 - **Bug fix**: TESTING.md (remove from known issues)
-- **Architecture change**: CLAUDE.md (design decisions)
+- **Architecture change**: ARCHITECTURE.md (design decisions)
 - **New limitation discovered**: README.md (Current Status), TESTING.md (Known Issues)
-- **Roadmap shift**: README.md (Roadmap), CLAUDE.md (Implementation Priorities)
+- **Roadmap shift**: README.md (Roadmap), ARCHITECTURE.md (Implementation Priorities)
 
 ## Philosophy
 
 **README.md** answers: "What is this? Why should I care? How do I use it?"
 **CONTRIBUTING.md** answers: "How do I help?"
-**CLAUDE.md** answers: "How does it work? Why was it built this way?"
+**ARCHITECTURE.md** answers: "How does it work? Why was it built this way?"
 **TESTING.md** answers: "Does it work? What are the limitations?"
 
 All docs use real-world examples and concrete scenarios. No hand-waving.

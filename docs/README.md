@@ -15,7 +15,7 @@ This directory contains all documentation for aws-access-map, organized by audie
 
 **[development/](development/)** - Contributing and development
 
-- **[CLAUDE.md](development/CLAUDE.md)** - Architecture, development patterns, AI assistant instructions
+- **[ARCHITECTURE.md](development/ARCHITECTURE.md)** - Architecture and development patterns
 - **[TESTING.md](development/TESTING.md)** - Testing guide and coverage targets
 - **[RELEASING.md](development/RELEASING.md)** - Release process and versioning
 - **[GITHUB-SETUP.md](development/GITHUB-SETUP.md)** - CI/CD and GitHub configuration

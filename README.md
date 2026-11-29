@@ -1,3 +1,5 @@
+![aws-access-map](docs/images/header.png)
+
 # aws-access-map
 
 **Instant "who can reach this?" mapping for AWS resources.**
@@ -8,7 +10,7 @@ One command. One answer. No UI required.
 
 ---
 
-📚 **Documentation**: [Examples](docs/usage/EXAMPLES.md) · [Usage Guide](docs/usage/docs/usage/USAGE.md) · [Permissions](docs/usage/docs/usage/PERMISSIONS.md) · [Architecture](docs/development/CLAUDE.md) · [Testing](docs/development/TESTING.md)
+📚 **Documentation**: [Examples](docs/usage/EXAMPLES.md) · [Usage Guide](docs/usage/USAGE.md) · [Permissions](docs/usage/PERMISSIONS.md) · [Architecture](docs/development/ARCHITECTURE.md) · [Testing](docs/development/TESTING.md)
 
 ---
 

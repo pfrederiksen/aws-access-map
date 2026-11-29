@@ -22,7 +22,7 @@ Have an idea? Open an issue describing:
 ### 📝 Improve Documentation
 - Fix typos or unclear sections
 - Add more examples to README.md
-- Document edge cases in CLAUDE.md
+- Document edge cases in docs/development/ARCHITECTURE.md
 - Share real-world use cases
 
 ### 🔨 Submit Code
@@ -151,7 +151,7 @@ aws s3api put-bucket-policy --bucket test-access-map --policy file://testdata/s3
 
 ## Architecture Guidance
 
-See [CLAUDE.md](CLAUDE.md) for:
+See [docs/development/ARCHITECTURE.md](docs/development/ARCHITECTURE.md) for:
 - Design decisions and rationale
 - Common patterns
 - Implementation priorities
@@ -160,7 +160,7 @@ See [CLAUDE.md](CLAUDE.md) for:
 ## Questions?
 
 - **General questions**: Open a discussion issue
-- **Architecture questions**: See CLAUDE.md or open an issue
+- **Architecture questions**: See docs/development/ARCHITECTURE.md or open an issue
 - **Bug reports**: Open an issue with reproducible steps
 - **Feature requests**: Open an issue describing your use case
 
