@@ -77,7 +77,7 @@ brew install pfrederiksen/tap/aws-access-map
 
 ### Go install
 
-Requires [Go 1.23+](https://go.dev/dl/):
+Requires [Go 1.24+](https://go.dev/dl/):
 
 ```bash
 go install github.com/pfrederiksen/aws-access-map/cmd/aws-access-map@latest
@@ -424,7 +424,7 @@ go test -v -race -coverprofile=coverage.out -covermode=atomic ./...
 go build -o build/aws-access-map ./cmd/aws-access-map
 ```
 
-**CI** (`.github/workflows/test.yml`): tests on Ubuntu/macOS/Windows with Go 1.23, `golangci-lint`, and a build check on pull requests and pushes to `main`.
+**CI** (`.github/workflows/test.yml`): tests on Ubuntu/macOS/Windows with Go 1.24, `golangci-lint`, and a build check on pull requests and pushes to `main`.
 
 **Release** (`.github/workflows/release.yml` + GoReleaser): pushing a `v*` tag builds cross-platform binaries, checksums, a GitHub Release, and updates the Homebrew tap. Version bumps can be triggered via [bump-version.yml](https://github.com/pfrederiksen/aws-access-map/actions/workflows/bump-version.yml) or `./scripts/release.sh` — details in [docs/development/RELEASING.md](docs/development/RELEASING.md).
 
