@@ -38,7 +38,7 @@ func TestPrintWhoCan_JSON(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -91,7 +91,7 @@ func TestPrintWhoCan_Text(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -118,7 +118,7 @@ func TestPrintWhoCan_EmptyPrincipals(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -168,7 +168,7 @@ func TestPrintPaths_JSON(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -223,7 +223,7 @@ func TestPrintReport_JSON(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -268,7 +268,7 @@ func TestPrintReport_NoFindings(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -319,7 +319,7 @@ func TestPrintCollect_JSON_WithSCPs(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -369,7 +369,7 @@ func TestPrintCollect_JSON_NoSCPs(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -419,7 +419,7 @@ func TestPrintCollect_Text_WithSCPs(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test
@@ -456,7 +456,7 @@ func TestPrintCollect_Text_NoSCPs(t *testing.T) {
 	}
 
 	// Restore stdout and read output
-	w.Close()
+	_ = w.Close()
 	os.Stdout = old
 	var buf bytes.Buffer
 	_, _ = io.Copy(&buf, r) // Ignore error in test

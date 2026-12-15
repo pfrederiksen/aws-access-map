@@ -357,7 +357,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 	accountID, err := getAccountIDFromCollector(ctx, col)
 	if err != nil {
 		if debug {
-			fmt.Fprintf(logOutput, "DEBUG: Failed to get account ID for cache lookup: %v\n", err)
+			_, _ = fmt.Fprintf(logOutput, "DEBUG: Failed to get account ID for cache lookup: %v\n", err)
 		}
 		// Continue without cache if we can't get account ID
 		accountID = ""
@@ -370,7 +370,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 			return fmt.Errorf("cannot use cache: failed to determine account ID")
 		}
 
-		fmt.Fprintln(logOutput, "Loading from cache...")
+		_, _ = fmt.Fprintln(logOutput, "Loading from cache...")
 		result, err = cache.Load(accountID, cacheTTL)
 		if err != nil {
 			return fmt.Errorf("failed to load from cache: %w", err)
@@ -379,17 +379,17 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 			return fmt.Errorf("no valid cache found for account %s (use --no-cache to collect fresh data)", accountID)
 		}
 		usedCache = true
-		fmt.Fprintln(logOutput, "Loaded from cache successfully")
+		_, _ = fmt.Fprintln(logOutput, "Loaded from cache successfully")
 	} else if !noCache && accountID != "" {
 		// Default behavior: try cache first, fall back to collection
 		if debug {
-			fmt.Fprintf(logOutput, "DEBUG: Checking cache for account %s...\n", accountID)
+			_, _ = fmt.Fprintf(logOutput, "DEBUG: Checking cache for account %s...\n", accountID)
 		}
 
 		result, err = cache.Load(accountID, cacheTTL)
 		if err != nil {
 			if debug {
-				fmt.Fprintf(logOutput, "DEBUG: Cache load error: %v\n", err)
+				_, _ = fmt.Fprintf(logOutput, "DEBUG: Cache load error: %v\n", err)
 			}
 			// Continue to collection on cache error
 			result = nil
@@ -397,7 +397,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 
 		if result != nil {
 			usedCache = true
-			fmt.Fprintln(logOutput, "Loaded from cache (use --no-cache to force fresh collection)")
+			_, _ = fmt.Fprintln(logOutput, "Loaded from cache (use --no-cache to force fresh collection)")
 		}
 	}
 
@@ -410,11 +410,11 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 			// Try to load previous cache for incremental collection
 			shouldUseIncremental, previousCache, err := cache.ShouldUseIncremental(accountID, cacheTTL)
 			if err != nil && debug {
-				fmt.Fprintf(logOutput, "DEBUG: Incremental check error: %v\n", err)
+				_, _ = fmt.Fprintf(logOutput, "DEBUG: Incremental check error: %v\n", err)
 			}
 
 			if shouldUseIncremental && previousCache != nil {
-				fmt.Fprintln(logOutput, "Using incremental collection (delta mode)...")
+				_, _ = fmt.Fprintln(logOutput, "Using incremental collection (delta mode)...")
 				result, stats, err = cache.IncrementalCollect(ctx, col, previousCache)
 				if err != nil {
 					return fmt.Errorf("failed to collect data incrementally: %w", err)
@@ -426,9 +426,9 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 				}
 			} else {
 				if debug {
-					fmt.Fprintln(logOutput, "DEBUG: No previous cache found, performing full collection...")
+					_, _ = fmt.Fprintln(logOutput, "DEBUG: No previous cache found, performing full collection...")
 				}
-				fmt.Fprintln(logOutput, "Collecting AWS IAM data...")
+				_, _ = fmt.Fprintln(logOutput, "Collecting AWS IAM data...")
 				result, err = col.Collect(ctx)
 				if err != nil {
 					return fmt.Errorf("failed to collect data: %w", err)
@@ -436,7 +436,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 			}
 		} else {
 			// Normal full collection
-			fmt.Fprintln(logOutput, "Collecting AWS IAM data...")
+			_, _ = fmt.Fprintln(logOutput, "Collecting AWS IAM data...")
 			result, err = col.Collect(ctx)
 			if err != nil {
 				return fmt.Errorf("failed to collect data: %w", err)
@@ -448,17 +448,17 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 			// Use SaveWithMetadata to support incremental mode
 			if err := cache.SaveWithMetadata(result.AccountID, result); err != nil {
 				// Log warning but don't fail
-				fmt.Fprintf(logOutput, "Warning: failed to save to cache: %v\n", err)
+				_, _ = fmt.Fprintf(logOutput, "Warning: failed to save to cache: %v\n", err)
 			} else if debug {
-				fmt.Fprintf(logOutput, "DEBUG: Saved to cache with metadata for account %s\n", result.AccountID)
+				_, _ = fmt.Fprintf(logOutput, "DEBUG: Saved to cache with metadata for account %s\n", result.AccountID)
 			}
 		}
 	}
 
 	// Debug: Check statements before marshaling
 	if debug && len(result.Principals) > 0 && len(result.Principals[0].Policies) > 0 {
-		fmt.Fprintf(logOutput, "DEBUG: First principal has %d policies\n", len(result.Principals[0].Policies))
-		fmt.Fprintf(logOutput, "DEBUG: First policy has %d statements\n", len(result.Principals[0].Policies[0].Statements))
+		_, _ = fmt.Fprintf(logOutput, "DEBUG: First principal has %d policies\n", len(result.Principals[0].Policies))
+		_, _ = fmt.Fprintf(logOutput, "DEBUG: First policy has %d statements\n", len(result.Principals[0].Policies[0].Statements))
 	}
 
 	// Save to file (always save as JSON)
@@ -473,7 +473,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 
 	// Print summary using output formatter
 	if usedCache {
-		fmt.Fprintln(logOutput, "(Data loaded from cache)")
+		_, _ = fmt.Fprintln(logOutput, "(Data loaded from cache)")
 	}
 	return output.PrintCollect(format, result, outputFile)
 }
@@ -494,8 +494,8 @@ func getAccountIDFromCollector(ctx context.Context, col *collector.Collector) (s
 
 // runMultiAccountCollect handles collection from all accounts in an organization
 func runMultiAccountCollect(ctx context.Context, outputFile string, roleName string, logOutput *os.File) error {
-	fmt.Fprintln(logOutput, "Collecting from all accounts in organization...")
-	fmt.Fprintf(logOutput, "Using role: %s\n", roleName)
+	_, _ = fmt.Fprintln(logOutput, "Collecting from all accounts in organization...")
+	_, _ = fmt.Fprintf(logOutput, "Using role: %s\n", roleName)
 
 	// Create collector with SCP collection enabled for organization-wide collection
 	col, err := collector.New(ctx, region, profile, debug, true)
@@ -510,12 +510,12 @@ func runMultiAccountCollect(ctx context.Context, outputFile string, roleName str
 	}
 
 	// Print summary
-	fmt.Fprintf(logOutput, "\nCollection complete:\n")
-	fmt.Fprintf(logOutput, "  Organization ID: %s\n", result.OrganizationID)
-	fmt.Fprintf(logOutput, "  Accounts succeeded: %d\n", result.SuccessCount)
-	fmt.Fprintf(logOutput, "  Accounts failed: %d\n", result.FailureCount)
+	_, _ = fmt.Fprintf(logOutput, "\nCollection complete:\n")
+	_, _ = fmt.Fprintf(logOutput, "  Organization ID: %s\n", result.OrganizationID)
+	_, _ = fmt.Fprintf(logOutput, "  Accounts succeeded: %d\n", result.SuccessCount)
+	_, _ = fmt.Fprintf(logOutput, "  Accounts failed: %d\n", result.FailureCount)
 	if len(result.FailedAccounts) > 0 {
-		fmt.Fprintf(logOutput, "  Failed account IDs: %v\n", result.FailedAccounts)
+		_, _ = fmt.Fprintf(logOutput, "  Failed account IDs: %v\n", result.FailedAccounts)
 	}
 
 	// Count total principals and resources
@@ -525,9 +525,9 @@ func runMultiAccountCollect(ctx context.Context, outputFile string, roleName str
 		totalPrincipals += len(accountResult.Principals)
 		totalResources += len(accountResult.Resources)
 	}
-	fmt.Fprintf(logOutput, "  Total principals: %d\n", totalPrincipals)
-	fmt.Fprintf(logOutput, "  Total resources: %d\n", totalResources)
-	fmt.Fprintf(logOutput, "  SCPs collected: %d\n", len(result.SCPAttachments))
+	_, _ = fmt.Fprintf(logOutput, "  Total principals: %d\n", totalPrincipals)
+	_, _ = fmt.Fprintf(logOutput, "  Total resources: %d\n", totalResources)
+	_, _ = fmt.Fprintf(logOutput, "  SCPs collected: %d\n", len(result.SCPAttachments))
 
 	// Save to file as JSON
 	data, err := json.MarshalIndent(result, "", "  ")
@@ -539,7 +539,7 @@ func runMultiAccountCollect(ctx context.Context, outputFile string, roleName str
 		return fmt.Errorf("failed to write file: %w", err)
 	}
 
-	fmt.Fprintf(logOutput, "\nData saved to: %s\n", outputFile)
+	_, _ = fmt.Fprintf(logOutput, "\nData saved to: %s\n", outputFile)
 	return nil
 }
 
@@ -564,19 +564,19 @@ func runWhoCan(resource, action string) error {
 		return fmt.Errorf("failed to create collector: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Collecting AWS data...")
+	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
 	result, err := col.Collect(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to collect data: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Building access graph...")
+	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)
 	if err != nil {
 		return fmt.Errorf("failed to build graph: %w", err)
 	}
 
-	fmt.Fprintf(logOutput, "Querying who can perform '%s' on '%s'...\n\n", action, resource)
+	_, _ = fmt.Fprintf(logOutput, "Querying who can perform '%s' on '%s'...\n\n", action, resource)
 
 	// Query the graph with evaluation context
 	evalCtx := buildEvaluationContext()
@@ -610,19 +610,19 @@ func runPath(from, to, action string) error {
 		return fmt.Errorf("failed to create collector: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Collecting AWS data...")
+	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
 	result, err := col.Collect(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to collect data: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Building access graph...")
+	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)
 	if err != nil {
 		return fmt.Errorf("failed to build graph: %w", err)
 	}
 
-	fmt.Fprintf(logOutput, "Finding paths from '%s' to '%s' for action '%s'...\n\n", from, to, action)
+	_, _ = fmt.Fprintf(logOutput, "Finding paths from '%s' to '%s' for action '%s'...\n\n", from, to, action)
 
 	// Query the graph with evaluation context
 	evalCtx := buildEvaluationContext()
@@ -655,19 +655,19 @@ func runReport(account string, highRisk bool) error {
 		return fmt.Errorf("failed to create collector: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Collecting AWS data...")
+	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
 	result, err := col.Collect(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to collect data: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Building access graph...")
+	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)
 	if err != nil {
 		return fmt.Errorf("failed to build graph: %w", err)
 	}
 
-	fmt.Fprintln(logOutput, "Analyzing for high-risk patterns...")
+	_, _ = fmt.Fprintln(logOutput, "Analyzing for high-risk patterns...")
 
 	// Query the graph with evaluation context
 	evalCtx := buildEvaluationContext()

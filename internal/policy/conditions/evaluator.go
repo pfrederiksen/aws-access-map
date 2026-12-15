@@ -617,7 +617,7 @@ func evaluateDateLessThanEquals(operands map[string]interface{}, ctx *Evaluation
 			return false, fmt.Errorf("expected date value for DateLessThanEquals, got %T: %w", expectedValue, err)
 		}
 
-		if !(actualTime.Before(expectedTime) || actualTime.Equal(expectedTime)) {
+		if actualTime.After(expectedTime) {
 			return false, nil
 		}
 	}
@@ -659,7 +659,7 @@ func evaluateDateGreaterThanEquals(operands map[string]interface{}, ctx *Evaluat
 			return false, fmt.Errorf("expected date value for DateGreaterThanEquals, got %T: %w", expectedValue, err)
 		}
 
-		if !(actualTime.After(expectedTime) || actualTime.Equal(expectedTime)) {
+		if actualTime.Before(expectedTime) {
 			return false, nil
 		}
 	}
