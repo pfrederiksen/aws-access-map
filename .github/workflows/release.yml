@@ -38,6 +38,46 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
 
+      # Current GoReleaser always writes `version "x.y.z"`. Homebrew audit
+      # rejects that line when the release URL already contains the version.
+      # The binary also has a `version` subcommand and no `--version` flag.
+      - name: Make the Homebrew formula audit-clean
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/pfrederiksen/homebrew-tap.git "$RUNNER_TEMP/homebrew-tap"
+          FORMULA="$RUNNER_TEMP/homebrew-tap/Formula/aws-access-map.rb" python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path(os.environ["FORMULA"])
+          text = path.read_text()
+          text = re.sub(r'^  version "[^"]+"\n', "", text, count=1, flags=re.M)
+          text = text.replace(
+              'system "#{bin}/aws-access-map --version"\n',
+              'system bin/"aws-access-map", "version"\n',
+          )
+          text = text.replace(
+              'system "#{bin}/aws-access-map", "--version"\n',
+              'system bin/"aws-access-map", "version"\n',
+          )
+          path.write_text(text)
+          PY
+          git -C "$RUNNER_TEMP/homebrew-tap" add Formula/aws-access-map.rb
+          if git -C "$RUNNER_TEMP/homebrew-tap" diff --cached --quiet; then
+            echo "Homebrew formula already compliant"
+            exit 0
+          fi
+          git -C "$RUNNER_TEMP/homebrew-tap" \
+            -c user.name="pfrederiksen" \
+            -c user.email="908172+pfrederiksen@users.noreply.github.com" \
+            commit -m "Drop redundant aws-access-map formula version for brew audit"
+          git -C "$RUNNER_TEMP/homebrew-tap" push \
+            "https://x-access-token:${TAP_TOKEN}@github.com/pfrederiksen/homebrew-tap.git" \
+            HEAD:main
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         if: success()

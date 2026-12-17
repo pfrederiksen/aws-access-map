@@ -82,7 +82,7 @@ brews:
     description: "Instant 'who can reach this?' mapping for AWS resources"
     license: "MIT"
     test: |
-      system "#{bin}/aws-access-map --version"
+      system bin/"aws-access-map", "version"
     install: |
       bin.install "aws-access-map"
 
