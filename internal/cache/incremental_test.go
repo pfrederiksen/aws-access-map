@@ -72,7 +72,7 @@ func TestLoadMetadata_NoFile(t *testing.T) {
 	tempDir := setupTestCacheDir(t)
 	defer cleanupTestCacheDir(t, tempDir)
 
-	metadata, err := LoadMetadata("nonexistent")
+	metadata, err := LoadMetadata("000000000000")
 	if err != nil {
 		t.Errorf("LoadMetadata() unexpected error: %v", err)
 	}
@@ -86,7 +86,7 @@ func TestShouldUseIncremental_NoCache(t *testing.T) {
 	tempDir := setupTestCacheDir(t)
 	defer cleanupTestCacheDir(t, tempDir)
 
-	shouldUse, cache, err := ShouldUseIncremental("nonexistent", 24*time.Hour)
+	shouldUse, cache, err := ShouldUseIncremental("000000000000", 24*time.Hour)
 	if err != nil {
 		t.Errorf("ShouldUseIncremental() error = %v", err)
 	}

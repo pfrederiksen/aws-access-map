@@ -7,7 +7,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/pfrederiksen/aws-access-map/internal/cache"
 	"github.com/pfrederiksen/aws-access-map/internal/collector"
 	"github.com/pfrederiksen/aws-access-map/internal/graph"
@@ -15,11 +14,14 @@ import (
 	"github.com/pfrederiksen/aws-access-map/internal/query"
 	"github.com/pfrederiksen/aws-access-map/pkg/output"
 	"github.com/pfrederiksen/aws-access-map/pkg/types"
+	"github.com/spf13/cobra"
 )
 
 var (
-	// Version information
-	version = "0.7.0"
+	// Version information. GoReleaser and the Makefile override these via -X.
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
 
 	// Global flags
 	profile string
@@ -33,9 +35,9 @@ var (
 	cacheTTL time.Duration
 
 	// Condition evaluation context flags
-	sourceIP    string
-	mfa         bool
-	orgID       string
+	sourceIP     string
+	mfa          bool
+	orgID        string
 	principalArn string
 )
 
@@ -106,7 +108,8 @@ func versionCmd() *cobra.Command {
 		Short: "Print version information",
 		Run: func(cmd *cobra.Command, args []string) {
 			fmt.Printf("aws-access-map version %s\n", version)
-			fmt.Println("Instant 'who can reach this?' mapping for AWS resources")
+			fmt.Printf("commit %s\n", commit)
+			fmt.Printf("built %s\n", date)
 			fmt.Println("https://github.com/pfrederiksen/aws-access-map")
 		},
 	}
@@ -114,11 +117,11 @@ func versionCmd() *cobra.Command {
 
 func collectCmd() *cobra.Command {
 	var (
-		outputFile   string
-		includeSCPs  bool
-		allAccounts  bool
-		roleName     string
-		incremental  bool
+		outputFile  string
+		includeSCPs bool
+		allAccounts bool
+		roleName    string
+		incremental bool
 	)
 
 	cmd := &cobra.Command{
@@ -134,7 +137,7 @@ func collectCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&includeSCPs, "include-scps", false, "Collect Service Control Policies from AWS Organizations (requires organizations:ListPolicies permission)")
 	cmd.Flags().BoolVar(&allAccounts, "all-accounts", false, "Collect from all accounts in the organization (requires Organizations access)")
 	cmd.Flags().StringVar(&roleName, "role-name", "OrganizationAccountAccessRole", "Role name to assume in member accounts (only with --all-accounts)")
-	cmd.Flags().BoolVar(&incremental, "incremental", false, "Use incremental caching (faster for large accounts with few changes)")
+	cmd.Flags().BoolVar(&incremental, "incremental", false, "After a full collection, compare it to the previous cache and report what changed")
 
 	return cmd
 }
@@ -174,7 +177,7 @@ func pathCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "path",
 		Short: "Find access paths from a principal to a resource",
-		Long:  `Discover all paths from a principal to a resource, including role assumption chains.
+		Long: `Discover all paths from a principal to a resource, including role assumption chains.
 
 This command uses BFS to find both direct access and transitive access through role assumptions.
 It will show all paths up to 5 hops (configurable max depth) and return up to 10 paths.`,
@@ -208,11 +211,12 @@ func reportCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "report",
-		Short: "[COMING SOON] Generate security reports for AWS access",
-		Long:  `[COMING SOON] Analyze collected data and generate reports highlighting high-risk access patterns.
+		Short: "Report high-risk access patterns",
+		Long: `Analyze collected IAM and resource policies and report high-risk patterns
+such as admin access, public exposure, privilege escalation, and missing MFA.
 
-Note: This command is not yet implemented. It will always return "No high-risk findings."
-Use 'who-can "*" --action "*"' to find admin users manually for now.`,
+Findings are heuristics over the collected graph. Read docs/SECURITY.md before
+treating a finding, or the absence of one, as a complete AWS authorization decision.`,
 		Example: `  aws-access-map report --account 123456789012 --high-risk`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runReport(account, highRisk)
@@ -273,9 +277,9 @@ func cacheInfoCmd() *cobra.Command {
 	var accountID string
 
 	cmd := &cobra.Command{
-		Use:   "info",
-		Short: "Show cache information",
-		Long:  `Display information about cached data for an account, including location and age.`,
+		Use:     "info",
+		Short:   "Show cache information",
+		Long:    `Display information about cached data for an account, including location and age.`,
 		Example: `  aws-access-map cache info --account 123456789012`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if accountID == "" {
@@ -420,9 +424,12 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 					return fmt.Errorf("failed to collect data incrementally: %w", err)
 				}
 
-				// Print incremental stats if debug
+				if stats != nil && stats.Changes != nil {
+					_, _ = fmt.Fprintf(logOutput, "Changes since previous cache: %d added, %d modified, %d removed. A full collection was still performed.\n",
+						len(stats.Changes.Added), len(stats.Changes.Modified), len(stats.Changes.Removed))
+				}
 				if debug && stats != nil {
-					cache.PrintIncrementalStats(stats, debug)
+					cache.PrintIncrementalStats(stats, true)
 				}
 			} else {
 				if debug {
@@ -467,7 +474,7 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 		return fmt.Errorf("failed to marshal data: %w", err)
 	}
 
-	if err := os.WriteFile(outputFile, data, 0644); err != nil {
+	if err := writePrivateFile(outputFile, data); err != nil {
 		return fmt.Errorf("failed to write file: %w", err)
 	}
 
@@ -478,18 +485,96 @@ func runCollect(outputFile string, includeSCPs bool, allAccounts bool, roleName 
 	return output.PrintCollect(format, result, outputFile)
 }
 
-// getAccountIDFromCollector extracts the account ID without doing full collection
-// This is a helper to enable cache lookup before full collection
+// getAccountIDFromCollector returns the caller's account so cache lookup can
+// happen before a full collection. STS GetCallerIdentity is enough; it does
+// not list IAM or resource policies.
 func getAccountIDFromCollector(ctx context.Context, col *collector.Collector) (string, error) {
-	// Unfortunately, the Collector doesn't expose getAccountID publicly
-	// For now, we'll have to do a full collection to get the account ID
-	// This could be optimized in the future by making getAccountID public
-	// For cache-first scenarios, this isn't a problem since we avoid the collection
-	// For --cache scenarios, we'll collect anyway if cache misses
+	return col.AccountID(ctx)
+}
 
-	// Return empty string to signal that we should skip cache lookup
-	// and proceed with collection. The collection will populate AccountID.
-	return "", nil
+// writePrivateFile writes IAM collection JSON so only the current user can read it.
+func writePrivateFile(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	// WriteFile does not change the mode of a file that already exists.
+	return os.Chmod(path, 0o600)
+}
+
+func printCollectionWarnings(logOutput *os.File, result *types.CollectionResult) {
+	if result == nil || len(result.Warnings) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(logOutput, "Collection incomplete:")
+	for _, warning := range result.Warnings {
+		_, _ = fmt.Fprintf(logOutput, "  - %s\n", warning)
+	}
+}
+
+// resolveCollection loads a fresh cache entry or collects from AWS.
+// saveCache is false for query commands so they cannot replace an SCP-inclusive
+// cache with a collection that omitted organization policies.
+func resolveCollection(ctx context.Context, logOutput *os.File, includeSCPs, saveCache bool) (*types.CollectionResult, error) {
+	if useCache && noCache {
+		return nil, fmt.Errorf("--cache and --no-cache cannot both be specified")
+	}
+
+	col, err := collector.New(ctx, region, profile, debug, includeSCPs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create collector: %w", err)
+	}
+
+	accountID, idErr := col.AccountID(ctx)
+	if idErr != nil {
+		if useCache {
+			return nil, fmt.Errorf("cannot use cache: %w", idErr)
+		}
+		if debug {
+			_, _ = fmt.Fprintf(logOutput, "DEBUG: Failed to get account ID for cache lookup: %v\n", idErr)
+		}
+		accountID = ""
+	}
+
+	if useCache {
+		if accountID == "" {
+			return nil, fmt.Errorf("cannot use cache: failed to determine account ID")
+		}
+		_, _ = fmt.Fprintln(logOutput, "Loading from cache...")
+		result, err := cache.Load(accountID, cacheTTL)
+		if err != nil {
+			return nil, fmt.Errorf("failed to load from cache: %w", err)
+		}
+		if result == nil {
+			return nil, fmt.Errorf("no valid cache found for account %s (use --no-cache to collect fresh data)", accountID)
+		}
+		_, _ = fmt.Fprintln(logOutput, "Loaded from cache successfully")
+		return result, nil
+	}
+
+	if !noCache && accountID != "" {
+		result, err := cache.Load(accountID, cacheTTL)
+		if err != nil && debug {
+			_, _ = fmt.Fprintf(logOutput, "DEBUG: Cache load error: %v\n", err)
+		}
+		if result != nil {
+			_, _ = fmt.Fprintln(logOutput, "Loaded from cache (use --no-cache to force fresh collection)")
+			return result, nil
+		}
+	}
+
+	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
+	result, err := col.Collect(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to collect data: %w", err)
+	}
+
+	if saveCache && !noCache && result.AccountID != "" {
+		if err := cache.SaveWithMetadata(result.AccountID, result); err != nil {
+			_, _ = fmt.Fprintf(logOutput, "Warning: failed to save to cache: %v\n", err)
+		}
+	}
+
+	return result, nil
 }
 
 // runMultiAccountCollect handles collection from all accounts in an organization
@@ -528,6 +613,15 @@ func runMultiAccountCollect(ctx context.Context, outputFile string, roleName str
 	_, _ = fmt.Fprintf(logOutput, "  Total principals: %d\n", totalPrincipals)
 	_, _ = fmt.Fprintf(logOutput, "  Total resources: %d\n", totalResources)
 	_, _ = fmt.Fprintf(logOutput, "  SCPs collected: %d\n", len(result.SCPAttachments))
+	for accountID, accountResult := range result.Accounts {
+		if accountResult == nil || len(accountResult.Warnings) == 0 {
+			continue
+		}
+		_, _ = fmt.Fprintf(logOutput, "Collection incomplete for account %s:\n", accountID)
+		for _, warning := range accountResult.Warnings {
+			_, _ = fmt.Fprintf(logOutput, "  - %s\n", warning)
+		}
+	}
 
 	// Save to file as JSON
 	data, err := json.MarshalIndent(result, "", "  ")
@@ -535,7 +629,7 @@ func runMultiAccountCollect(ctx context.Context, outputFile string, roleName str
 		return fmt.Errorf("failed to marshal data: %w", err)
 	}
 
-	if err := os.WriteFile(outputFile, data, 0644); err != nil {
+	if err := writePrivateFile(outputFile, data); err != nil {
 		return fmt.Errorf("failed to write file: %w", err)
 	}
 
@@ -557,18 +651,13 @@ func runWhoCan(resource, action string) error {
 		logOutput = os.Stderr
 	}
 
-	// For MVP, collect data on the fly
-	// TODO: Load from cached file
-	col, err := collector.New(ctx, region, profile, debug, false) // Don't collect SCPs for query commands
+	// Read a prior collect cache when it is fresh. Do not overwrite it: a query
+	// collection does not include SCPs, and saving it would drop organization guardrails.
+	result, err := resolveCollection(ctx, logOutput, false, false)
 	if err != nil {
-		return fmt.Errorf("failed to create collector: %w", err)
+		return err
 	}
-
-	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
-	result, err := col.Collect(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to collect data: %w", err)
-	}
+	printCollectionWarnings(logOutput, result)
 
 	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)
@@ -604,17 +693,11 @@ func runPath(from, to, action string) error {
 		logOutput = os.Stderr
 	}
 
-	// Collect data
-	col, err := collector.New(ctx, region, profile, debug, false) // Don't collect SCPs for query commands
+	result, err := resolveCollection(ctx, logOutput, false, false)
 	if err != nil {
-		return fmt.Errorf("failed to create collector: %w", err)
+		return err
 	}
-
-	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
-	result, err := col.Collect(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to collect data: %w", err)
-	}
+	printCollectionWarnings(logOutput, result)
 
 	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)
@@ -650,16 +733,11 @@ func runReport(account string, highRisk bool) error {
 		logOutput = os.Stderr
 	}
 
-	col, err := collector.New(ctx, region, profile, debug, false) // Don't collect SCPs for query commands
+	result, err := resolveCollection(ctx, logOutput, false, false)
 	if err != nil {
-		return fmt.Errorf("failed to create collector: %w", err)
+		return err
 	}
-
-	_, _ = fmt.Fprintln(logOutput, "Collecting AWS data...")
-	result, err := col.Collect(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to collect data: %w", err)
-	}
+	printCollectionWarnings(logOutput, result)
 
 	_, _ = fmt.Fprintln(logOutput, "Building access graph...")
 	g, err := graph.Build(result)

@@ -39,6 +39,13 @@ type Collector struct {
 	debug                bool
 	includeSCPs          bool
 	baseCfg              aws.Config // Store config for multi-account use
+	warnings             []string
+}
+
+// addWarning records a collection gap that callers must surface.
+// Silent gaps make an incomplete graph look complete.
+func (c *Collector) addWarning(format string, args ...any) {
+	c.warnings = append(c.warnings, fmt.Sprintf(format, args...))
 }
 
 // New creates a new Collector instance
@@ -75,6 +82,55 @@ func New(ctx context.Context, region, profile string, debug bool, includeSCPs bo
 		includeSCPs:          includeSCPs,
 		baseCfg:              cfg,
 	}, nil
+}
+
+// AccountID returns the AWS account of the current credentials.
+// Uses STS GetCallerIdentity, which works for IAM users, assumed roles, and instance roles.
+func (c *Collector) AccountID(ctx context.Context) (string, error) {
+	return c.getAccountID(ctx)
+}
+
+// withConfig returns a collector that calls AWS with cfg.
+// includeSCPs controls whether that collector also reads organization SCPs.
+func (c *Collector) withConfig(cfg aws.Config, includeSCPs bool) *Collector {
+	return &Collector{
+		iamClient:            iam.NewFromConfig(cfg),
+		s3Client:             s3.NewFromConfig(cfg),
+		kmsClient:            kms.NewFromConfig(cfg),
+		sqsClient:            sqs.NewFromConfig(cfg),
+		snsClient:            sns.NewFromConfig(cfg),
+		secretsManagerClient: secretsmanager.NewFromConfig(cfg),
+		organizationsClient:  organizations.NewFromConfig(cfg),
+		stsClient:            sts.NewFromConfig(cfg),
+		region:               c.region,
+		profile:              c.profile,
+		debug:                c.debug,
+		includeSCPs:          includeSCPs,
+		baseCfg:              cfg,
+	}
+}
+
+// ValidateRoleName checks a role name before it is placed in an AssumeRole ARN.
+// Slashes are allowed so path-qualified names (team/AuditRole) still work.
+func ValidateRoleName(roleName string) error {
+	if roleName == "" {
+		return fmt.Errorf("role name cannot be empty")
+	}
+	if len(roleName) > 128 {
+		return fmt.Errorf("role name exceeds 128 characters")
+	}
+	if strings.Contains(roleName, "..") || strings.HasPrefix(roleName, "/") || strings.HasSuffix(roleName, "/") {
+		return fmt.Errorf("invalid role name %q", roleName)
+	}
+	for _, r := range roleName {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+		case strings.ContainsRune("+=,.@_-/", r):
+		default:
+			return fmt.Errorf("invalid role name %q", roleName)
+		}
+	}
+	return nil
 }
 
 // Collect fetches all relevant AWS data
@@ -206,24 +262,21 @@ func (c *Collector) Collect(ctx context.Context) (*types.CollectionResult, error
 		}
 	}
 
-	// TODO: Collect groups, permission boundaries, etc.
-
+	result.Warnings = append(result.Warnings, c.warnings...)
 	return result, nil
 }
 
 func (c *Collector) getAccountID(ctx context.Context) (string, error) {
-	output, err := c.iamClient.GetUser(ctx, &iam.GetUserInput{})
+	// GetUser only succeeds for IAM user credentials. Roles, SSO, and
+	// instance profiles must use STS, which every authenticated caller can invoke.
+	output, err := c.stsClient.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("sts:GetCallerIdentity: %w", err)
 	}
-
-	// Extract account ID from ARN
-	if output.User != nil && output.User.Arn != nil {
-		// ARN format: arn:aws:iam::123456789012:user/username
-		return extractAccountIDFromARN(*output.User.Arn), nil
+	if output.Account == nil || *output.Account == "" {
+		return "", fmt.Errorf("unable to determine account ID")
 	}
-
-	return "", fmt.Errorf("unable to determine account ID")
+	return *output.Account, nil
 }
 
 func (c *Collector) collectUsers(ctx context.Context) ([]*types.Principal, error) {
@@ -263,10 +316,7 @@ func (c *Collector) collectUsers(ctx context.Context) ([]*types.Principal, error
 				// Get the policy document
 				boundaryPolicy, err := c.getManagedPolicyDocument(ctx, boundaryARN)
 				if err != nil {
-					if c.debug {
-						fmt.Fprintf(os.Stderr, "DEBUG: Failed to get permission boundary %s: %v\n", boundaryARN, err)
-					}
-					// Continue without boundary rather than failing
+					c.addWarning("IAM user %s: permission boundary %s was not read (%v). Access checks may over-state what this user can do.", *user.UserName, boundaryARN, err)
 				} else {
 					principal.PermissionsBoundary = boundaryPolicy
 				}
@@ -325,10 +375,7 @@ func (c *Collector) collectRoles(ctx context.Context) ([]*types.Principal, error
 				// Get the policy document
 				boundaryPolicy, err := c.getManagedPolicyDocument(ctx, boundaryARN)
 				if err != nil {
-					if c.debug {
-						fmt.Fprintf(os.Stderr, "DEBUG: Failed to get permission boundary %s: %v\n", boundaryARN, err)
-					}
-					// Continue without boundary rather than failing
+					c.addWarning("IAM role %s: permission boundary %s was not read (%v). Access checks may over-state what this role can do.", *role.RoleName, boundaryARN, err)
 				} else {
 					principal.PermissionsBoundary = boundaryPolicy
 				}
@@ -344,44 +391,48 @@ func (c *Collector) collectRoles(ctx context.Context) ([]*types.Principal, error
 func (c *Collector) getUserPolicies(ctx context.Context, userName string) ([]types.PolicyDocument, error) {
 	var policies []types.PolicyDocument
 
-	// Get inline policies
-	inlineOutput, err := c.iamClient.ListUserPolicies(ctx, &iam.ListUserPoliciesInput{
+	inlinePager := iam.NewListUserPoliciesPaginator(c.iamClient, &iam.ListUserPoliciesInput{
 		UserName: &userName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	for _, policyName := range inlineOutput.PolicyNames {
-		policyOutput, err := c.iamClient.GetUserPolicy(ctx, &iam.GetUserPolicyInput{
-			UserName:   &userName,
-			PolicyName: &policyName,
-		})
+	for inlinePager.HasMorePages() {
+		inlineOutput, err := inlinePager.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		policy, err := c.parsePolicy(*policyOutput.PolicyDocument)
-		if err != nil {
-			return nil, err
+		for _, policyName := range inlineOutput.PolicyNames {
+			policyOutput, err := c.iamClient.GetUserPolicy(ctx, &iam.GetUserPolicyInput{
+				UserName:   &userName,
+				PolicyName: &policyName,
+			})
+			if err != nil {
+				return nil, err
+			}
+
+			policy, err := c.parsePolicy(*policyOutput.PolicyDocument)
+			if err != nil {
+				return nil, err
+			}
+			policies = append(policies, *policy)
 		}
-		policies = append(policies, *policy)
 	}
 
-	// Get attached managed policies
-	attachedOutput, err := c.iamClient.ListAttachedUserPolicies(ctx, &iam.ListAttachedUserPoliciesInput{
+	attachedPager := iam.NewListAttachedUserPoliciesPaginator(c.iamClient, &iam.ListAttachedUserPoliciesInput{
 		UserName: &userName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	for _, attached := range attachedOutput.AttachedPolicies {
-		policyDoc, err := c.getManagedPolicyDocument(ctx, *attached.PolicyArn)
+	for attachedPager.HasMorePages() {
+		attachedOutput, err := attachedPager.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
-		policies = append(policies, *policyDoc)
+
+		for _, attached := range attachedOutput.AttachedPolicies {
+			policyDoc, err := c.getManagedPolicyDocument(ctx, *attached.PolicyArn)
+			if err != nil {
+				return nil, err
+			}
+			policies = append(policies, *policyDoc)
+		}
 	}
 
 	return policies, nil
@@ -390,44 +441,48 @@ func (c *Collector) getUserPolicies(ctx context.Context, userName string) ([]typ
 func (c *Collector) getRolePolicies(ctx context.Context, roleName string) ([]types.PolicyDocument, error) {
 	var policies []types.PolicyDocument
 
-	// Get inline policies
-	inlineOutput, err := c.iamClient.ListRolePolicies(ctx, &iam.ListRolePoliciesInput{
+	inlinePager := iam.NewListRolePoliciesPaginator(c.iamClient, &iam.ListRolePoliciesInput{
 		RoleName: &roleName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	for _, policyName := range inlineOutput.PolicyNames {
-		policyOutput, err := c.iamClient.GetRolePolicy(ctx, &iam.GetRolePolicyInput{
-			RoleName:   &roleName,
-			PolicyName: &policyName,
-		})
+	for inlinePager.HasMorePages() {
+		inlineOutput, err := inlinePager.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
 
-		policy, err := c.parsePolicy(*policyOutput.PolicyDocument)
-		if err != nil {
-			return nil, err
+		for _, policyName := range inlineOutput.PolicyNames {
+			policyOutput, err := c.iamClient.GetRolePolicy(ctx, &iam.GetRolePolicyInput{
+				RoleName:   &roleName,
+				PolicyName: &policyName,
+			})
+			if err != nil {
+				return nil, err
+			}
+
+			policy, err := c.parsePolicy(*policyOutput.PolicyDocument)
+			if err != nil {
+				return nil, err
+			}
+			policies = append(policies, *policy)
 		}
-		policies = append(policies, *policy)
 	}
 
-	// Get attached managed policies
-	attachedOutput, err := c.iamClient.ListAttachedRolePolicies(ctx, &iam.ListAttachedRolePoliciesInput{
+	attachedPager := iam.NewListAttachedRolePoliciesPaginator(c.iamClient, &iam.ListAttachedRolePoliciesInput{
 		RoleName: &roleName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	for _, attached := range attachedOutput.AttachedPolicies {
-		policyDoc, err := c.getManagedPolicyDocument(ctx, *attached.PolicyArn)
+	for attachedPager.HasMorePages() {
+		attachedOutput, err := attachedPager.NextPage(ctx)
 		if err != nil {
 			return nil, err
 		}
-		policies = append(policies, *policyDoc)
+
+		for _, attached := range attachedOutput.AttachedPolicies {
+			policyDoc, err := c.getManagedPolicyDocument(ctx, *attached.PolicyArn)
+			if err != nil {
+				return nil, err
+			}
+			policies = append(policies, *policyDoc)
+		}
 	}
 
 	return policies, nil
@@ -501,10 +556,8 @@ func (c *Collector) collectSCPsWithTargets(ctx context.Context) ([]types.SCPAtta
 		if err != nil {
 			// Handle permission errors gracefully (not all accounts have Org access)
 			if isAccessDeniedError(err) {
-				if c.debug {
-					fmt.Printf("DEBUG: No Organizations access, skipping SCPs: %v\n", err)
-				}
-				return nil, nil // Return empty, not an error
+				c.addWarning("Organizations: access denied while listing SCPs (%v). Organization guardrails are not included, so results may show access an SCP would deny.", err)
+				return nil, nil
 			}
 			return nil, fmt.Errorf("failed to list SCPs: %w", err)
 		}
@@ -649,6 +702,9 @@ func (c *Collector) CollectOrganization(ctx context.Context, roleName string) (*
 	if roleName == "" {
 		roleName = "OrganizationAccountAccessRole"
 	}
+	if err := ValidateRoleName(roleName); err != nil {
+		return nil, err
+	}
 
 	if c.debug {
 		fmt.Fprintf(os.Stderr, "DEBUG: Starting organization-wide collection with role: %s\n", roleName)
@@ -689,6 +745,11 @@ func (c *Collector) CollectOrganization(ctx context.Context, roleName string) (*
 	// List all accounts in the organization
 	if c.debug {
 		fmt.Fprintf(os.Stderr, "DEBUG: Listing accounts in organization\n")
+	}
+
+	callerAccount, err := c.getAccountID(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get caller account: %w", err)
 	}
 
 	var accounts []organizationstypes.Account
@@ -736,32 +797,26 @@ func (c *Collector) CollectOrganization(ctx context.Context, roleName string) (*
 			result.OUHierarchy[accountID] = hierarchy
 		}
 
-		// Assume role in the account
-		roleARN := fmt.Sprintf("arn:aws:iam::%s:role/%s", accountID, roleName)
-		if c.debug {
-			fmt.Fprintf(os.Stderr, "DEBUG: Assuming role: %s\n", roleARN)
-		}
+		// The management account usually does not have OrganizationAccountAccessRole.
+		// Collect it with the caller's credentials. Member accounts are assumed into.
+		var accountCollector *Collector
+		if accountID == callerAccount {
+			if c.debug {
+				fmt.Fprintf(os.Stderr, "DEBUG: Collecting caller account %s with current credentials\n", accountID)
+			}
+			accountCollector = c.withConfig(c.baseCfg, false)
+		} else {
+			roleARN := fmt.Sprintf("arn:aws:iam::%s:role/%s", accountID, roleName)
+			if c.debug {
+				fmt.Fprintf(os.Stderr, "DEBUG: Assuming role: %s\n", roleARN)
+			}
 
-		// Create credentials provider for the assumed role
-		creds := stscreds.NewAssumeRoleProvider(c.stsClient, roleARN)
-		accountCfg := c.baseCfg.Copy()
-		accountCfg.Credentials = aws.NewCredentialsCache(creds)
-
-		// Create a new collector for this account
-		accountCollector := &Collector{
-			iamClient:            iam.NewFromConfig(accountCfg),
-			s3Client:             s3.NewFromConfig(accountCfg),
-			kmsClient:            kms.NewFromConfig(accountCfg),
-			sqsClient:            sqs.NewFromConfig(accountCfg),
-			snsClient:            sns.NewFromConfig(accountCfg),
-			secretsManagerClient: secretsmanager.NewFromConfig(accountCfg),
-			organizationsClient:  organizations.NewFromConfig(accountCfg),
-			stsClient:            sts.NewFromConfig(accountCfg),
-			region:               c.region,
-			profile:              c.profile,
-			debug:                c.debug,
-			includeSCPs:          false, // Don't collect SCPs per-account (already collected org-wide)
-			baseCfg:              accountCfg,
+			creds := stscreds.NewAssumeRoleProvider(c.stsClient, roleARN, func(o *stscreds.AssumeRoleOptions) {
+				o.RoleSessionName = "aws-access-map"
+			})
+			accountCfg := c.baseCfg.Copy()
+			accountCfg.Credentials = aws.NewCredentialsCache(creds)
+			accountCollector = c.withConfig(accountCfg, false)
 		}
 
 		// Collect data from this account

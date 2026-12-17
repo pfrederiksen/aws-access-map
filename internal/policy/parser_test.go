@@ -142,12 +142,32 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParse_SingleStatementObject(t *testing.T) {
+	policy, err := Parse(`{
+		"Version": "2012-10-17",
+		"Statement": {
+			"Effect": "Allow",
+			"Action": "s3:GetObject",
+			"Resource": "*"
+		}
+	}`)
+	if err != nil {
+		t.Fatalf("Parse() error = %v", err)
+	}
+	if len(policy.Statements) != 1 {
+		t.Fatalf("Statements = %d, want 1", len(policy.Statements))
+	}
+	if policy.Statements[0].Effect != "Allow" {
+		t.Errorf("Effect = %s, want Allow", policy.Statements[0].Effect)
+	}
+}
+
 func TestEvaluateCondition(t *testing.T) {
 	tests := []struct {
-		name          string
-		condition     map[string]map[string]interface{}
-		wantResult    bool
-		wantWarnings  int
+		name         string
+		condition    map[string]map[string]interface{}
+		wantResult   bool
+		wantWarnings int
 	}{
 		{
 			name:         "Empty condition",
@@ -336,10 +356,10 @@ func TestMatchesNotAction(t *testing.T) {
 
 func TestMatchesNotResource(t *testing.T) {
 	tests := []struct {
-		name                 string
-		notResourcePatterns  []string
-		arn                  string
-		want                 bool
+		name                string
+		notResourcePatterns []string
+		arn                 string
+		want                bool
 	}{
 		// Empty NotResource - all resources allowed
 		{

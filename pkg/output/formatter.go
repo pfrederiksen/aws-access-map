@@ -10,6 +10,9 @@ import (
 	"github.com/pfrederiksen/aws-access-map/pkg/types"
 )
 
+// evaluationNote tells the reader how the default condition context behaves.
+const evaluationNote = "Partial condition context: IpAddress allows match unless --source-ip is set; MFA and organization allows match only with --mfa and --org-id. Unsupported operators are skipped on Allow and treated as matching on Deny. This is not a complete AWS authorization decision. See docs/SECURITY.md."
+
 // PrintWhoCan outputs who-can results in the specified format
 func PrintWhoCan(format string, resource, action string, principals []*types.Principal) error {
 	if format == "json" {
@@ -48,6 +51,7 @@ func printWhoCanJSON(resource, action string, principals []*types.Principal) err
 		Resource:   resource,
 		Action:     action,
 		Principals: make([]PrincipalOutput, len(principals)),
+		Notes:      []string{evaluationNote},
 	}
 
 	for i, p := range principals {
@@ -68,6 +72,7 @@ func printWhoCanJSON(resource, action string, principals []*types.Principal) err
 func printWhoCanText(resource, action string, principals []*types.Principal) error {
 	if len(principals) == 0 {
 		fmt.Println("No principals found with access to this resource.")
+		fmt.Println(evaluationNote)
 		return nil
 	}
 
@@ -76,6 +81,7 @@ func printWhoCanText(resource, action string, principals []*types.Principal) err
 		fmt.Printf("  %s (%s)\n", p.Name, p.Type)
 		fmt.Printf("    ARN: %s\n\n", p.ARN)
 	}
+	fmt.Println(evaluationNote)
 
 	return nil
 }
@@ -87,6 +93,7 @@ func printPathsJSON(from, to, action string, paths []*types.AccessPath) error {
 		To:     to,
 		Action: action,
 		Paths:  make([]PathOutput, len(paths)),
+		Notes:  []string{evaluationNote},
 	}
 
 	for i, path := range paths {
@@ -143,6 +150,7 @@ func printPathsJSON(from, to, action string, paths []*types.AccessPath) error {
 func printPathsText(from, to, action string, paths []*types.AccessPath) error {
 	if len(paths) == 0 {
 		fmt.Println("No access paths found.")
+		fmt.Println(evaluationNote)
 		return nil
 	}
 
@@ -188,6 +196,7 @@ func printPathsText(from, to, action string, paths []*types.AccessPath) error {
 		fmt.Println()
 	}
 
+	fmt.Println(evaluationNote)
 	return nil
 }
 
@@ -197,6 +206,7 @@ func printReportJSON(accountID string, findings []query.HighRiskFinding) error {
 		AccountID:   accountID,
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
 		Findings:    make([]FindingOutput, len(findings)),
+		Notes:       []string{evaluationNote},
 	}
 
 	for i, finding := range findings {
@@ -238,6 +248,7 @@ func printReportJSON(accountID string, findings []query.HighRiskFinding) error {
 func printReportText(accountID string, findings []query.HighRiskFinding) error {
 	if len(findings) == 0 {
 		fmt.Println("No high-risk findings detected.")
+		fmt.Println(evaluationNote)
 		return nil
 	}
 
@@ -246,6 +257,7 @@ func printReportText(accountID string, findings []query.HighRiskFinding) error {
 		fmt.Printf("%d. [%s] %s\n", i+1, finding.Severity, finding.Type)
 		fmt.Printf("   %s\n\n", finding.Description)
 	}
+	fmt.Println(evaluationNote)
 
 	return nil
 }
@@ -259,6 +271,7 @@ func printCollectJSON(result *types.CollectionResult) error {
 		PrincipalCount: len(result.Principals),
 		ResourceCount:  len(result.Resources),
 		SCPCount:       len(result.SCPs),
+		Warnings:       result.Warnings,
 		Principals:     make([]PrincipalOutput, len(result.Principals)),
 		Resources:      make([]ResourceOutput, len(result.Resources)),
 		SCPs:           make([]SCPOutput, len(result.SCPs)),
@@ -306,6 +319,12 @@ func printCollectText(result *types.CollectionResult, outputFile string) error {
 		fmt.Println("No SCPs collected (use --include-scps flag to collect organization policies)")
 	}
 
-	fmt.Printf("Data saved to %s\n", outputFile)
+	fmt.Printf("Data saved to %s (mode 0600)\n", outputFile)
+	if len(result.Warnings) > 0 {
+		fmt.Println("Collection incomplete:")
+		for _, warning := range result.Warnings {
+			fmt.Printf("  - %s\n", warning)
+		}
+	}
 	return nil
 }

@@ -17,28 +17,55 @@ const (
 
 	// CacheDirName is the directory name under user's home for cache storage
 	CacheDirName = ".aws-access-map/cache"
+
+	// Cache files hold full IAM and resource policies. Keep them private.
+	cacheDirMode  os.FileMode = 0o700
+	cacheFileMode os.FileMode = 0o600
 )
+
+// validateAccountID rejects values that are not a 12-digit AWS account ID.
+// Account IDs are used in cache filenames, so this also blocks path traversal.
+func validateAccountID(accountID string) error {
+	if len(accountID) != 12 {
+		return fmt.Errorf("invalid AWS account ID %q (expected 12 digits)", accountID)
+	}
+	for _, r := range accountID {
+		if r < '0' || r > '9' {
+			return fmt.Errorf("invalid AWS account ID %q (expected 12 digits)", accountID)
+		}
+	}
+	return nil
+}
+
+func ensureCacheDir() (string, error) {
+	cacheDir, err := getCacheDir()
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(cacheDir, cacheDirMode); err != nil {
+		return "", fmt.Errorf("failed to create cache directory: %w", err)
+	}
+	// MkdirAll does not tighten an existing directory created with a wider mode.
+	if err := os.Chmod(cacheDir, cacheDirMode); err != nil {
+		return "", fmt.Errorf("failed to set cache directory permissions: %w", err)
+	}
+	return cacheDir, nil
+}
 
 // Save writes a CollectionResult to the cache
 // The cache file is named: <accountID>-<timestamp>.json
 func Save(accountID string, result *types.CollectionResult) error {
-	if accountID == "" {
-		return fmt.Errorf("accountID cannot be empty")
+	if err := validateAccountID(accountID); err != nil {
+		return err
 	}
 
 	if result == nil {
 		return fmt.Errorf("result cannot be nil")
 	}
 
-	// Get cache directory
-	cacheDir, err := getCacheDir()
+	cacheDir, err := ensureCacheDir()
 	if err != nil {
 		return fmt.Errorf("failed to get cache directory: %w", err)
-	}
-
-	// Create cache directory if it doesn't exist
-	if err := os.MkdirAll(cacheDir, 0755); err != nil {
-		return fmt.Errorf("failed to create cache directory: %w", err)
 	}
 
 	// Remove old cache files for this account
@@ -58,9 +85,11 @@ func Save(accountID string, result *types.CollectionResult) error {
 		return fmt.Errorf("failed to marshal result: %w", err)
 	}
 
-	// Write to file
-	if err := os.WriteFile(filePath, data, 0644); err != nil {
+	if err := os.WriteFile(filePath, data, cacheFileMode); err != nil {
 		return fmt.Errorf("failed to write cache file: %w", err)
+	}
+	if err := os.Chmod(filePath, cacheFileMode); err != nil {
+		return fmt.Errorf("failed to set cache file permissions: %w", err)
 	}
 
 	return nil
@@ -70,8 +99,8 @@ func Save(accountID string, result *types.CollectionResult) error {
 // Returns nil if cache doesn't exist or is stale (older than TTL)
 // Returns error only for unexpected failures (not for missing/stale cache)
 func Load(accountID string, ttl time.Duration) (*types.CollectionResult, error) {
-	if accountID == "" {
-		return nil, fmt.Errorf("accountID cannot be empty")
+	if err := validateAccountID(accountID); err != nil {
+		return nil, err
 	}
 
 	// Get cache directory
@@ -146,6 +175,10 @@ func Clear(accountID string) error {
 			return fmt.Errorf("failed to remove cache directory: %w", err)
 		}
 		return nil
+	}
+
+	if err := validateAccountID(accountID); err != nil {
+		return err
 	}
 
 	// Clear cache for specific account
@@ -246,8 +279,8 @@ func clearAccountCache(cacheDir, accountID string) error {
 // GetCacheInfo returns information about cached data for an account
 // Returns empty string and zero time if no cache exists
 func GetCacheInfo(accountID string) (filePath string, modTime time.Time, err error) {
-	if accountID == "" {
-		return "", time.Time{}, fmt.Errorf("accountID cannot be empty")
+	if err := validateAccountID(accountID); err != nil {
+		return "", time.Time{}, err
 	}
 
 	// Get cache directory

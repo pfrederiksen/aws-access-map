@@ -19,10 +19,7 @@ func (c *Collector) collectSecretsManagerResources(ctx context.Context) ([]*type
 	for paginator.HasMorePages() {
 		output, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have Secrets Manager permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list Secrets Manager secrets (may lack permissions): %v\n", err)
-			}
+			c.addWarning("Secrets Manager: could not list secrets (%v). Resource policies were not collected. Secret values are never read. Listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 

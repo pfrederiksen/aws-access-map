@@ -1,5 +1,7 @@
 # MVP Readiness Checklist
 
+> Historical snapshot from January 2026 (v0.1). Current behavior is in the [README](../../README.md), [security model](../SECURITY.md), and [architecture](../development/ARCHITECTURE.md).
+
 **Date:** 2026-01-12
 **Version:** MVP v0.1
 

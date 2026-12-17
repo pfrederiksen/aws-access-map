@@ -18,10 +18,7 @@ func (c *Collector) collectEventBridgeResources(ctx context.Context) ([]*types.R
 	// List all event buses
 	listOutput, err := eventBridgeClient.ListEventBuses(ctx, &eventbridge.ListEventBusesInput{})
 	if err != nil {
-		// If we don't have EventBridge permissions, that's OK - just return empty
-		if c.debug {
-			fmt.Printf("DEBUG: Failed to list EventBridge event buses (may lack permissions): %v\n", err)
-		}
+		c.addWarning("EventBridge: could not list event buses (%v). Resource policies were not collected. Listing is regional; pass --region for each region you care about.", err)
 		return resources, nil
 	}
 

@@ -1,4 +1,6 @@
-# ✅ MVP Ready for Release
+# MVP Ready for Release
+
+> Historical snapshot from 12 January 2026 (v0.1.0). `report` is implemented. Current behavior is in the [README](../../README.md) and [security model](../SECURITY.md).
 
 **Date:** 2026-01-12
 **Version:** 0.1.0-mvp

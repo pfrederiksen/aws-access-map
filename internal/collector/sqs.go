@@ -21,10 +21,7 @@ func (c *Collector) collectSQSResources(ctx context.Context) ([]*types.Resource,
 	for paginator.HasMorePages() {
 		output, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have SQS permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list SQS queues (may lack permissions): %v\n", err)
-			}
+			c.addWarning("SQS: could not list queues (%v). Queue policies were not collected. SQS listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 

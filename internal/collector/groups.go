@@ -47,9 +47,7 @@ func (c *Collector) collectGroups(ctx context.Context) ([]*types.Principal, map[
 			// Collect inline policies
 			inlinePolicies, err := c.getGroupInlinePolicies(ctx, groupName)
 			if err != nil {
-				if c.debug {
-					fmt.Fprintf(os.Stderr, "DEBUG: Failed to get inline policies for group %s: %v\n", groupName, err)
-				}
+				c.addWarning("IAM group %s: inline policies were not collected (%v). Access inherited from this group may be missing.", groupName, err)
 			} else {
 				principal.Policies = append(principal.Policies, inlinePolicies...)
 			}
@@ -57,9 +55,7 @@ func (c *Collector) collectGroups(ctx context.Context) ([]*types.Principal, map[
 			// Collect attached managed policies
 			attachedPolicies, err := c.getGroupAttachedPolicies(ctx, groupName)
 			if err != nil {
-				if c.debug {
-					fmt.Fprintf(os.Stderr, "DEBUG: Failed to get attached policies for group %s: %v\n", groupName, err)
-				}
+				c.addWarning("IAM group %s: attached policies were not collected (%v). Access inherited from this group may be missing.", groupName, err)
 			} else {
 				principal.Policies = append(principal.Policies, attachedPolicies...)
 			}
@@ -67,9 +63,7 @@ func (c *Collector) collectGroups(ctx context.Context) ([]*types.Principal, map[
 			// Get group members
 			members, err := c.getGroupMembers(ctx, groupName)
 			if err != nil {
-				if c.debug {
-					fmt.Fprintf(os.Stderr, "DEBUG: Failed to get members for group %s: %v\n", groupName, err)
-				}
+				c.addWarning("IAM group %s: membership was not collected (%v). Users in this group may be missing its permissions.", groupName, err)
 			} else {
 				// Build membership map: userARN -> []groupARN
 				for _, memberARN := range members {
@@ -92,36 +86,32 @@ func (c *Collector) collectGroups(ctx context.Context) ([]*types.Principal, map[
 func (c *Collector) getGroupInlinePolicies(ctx context.Context, groupName string) ([]types.PolicyDocument, error) {
 	var policies []types.PolicyDocument
 
-	// List inline policy names
-	listOutput, err := c.iamClient.ListGroupPolicies(ctx, &iam.ListGroupPoliciesInput{
+	pager := iam.NewListGroupPoliciesPaginator(c.iamClient, &iam.ListGroupPoliciesInput{
 		GroupName: &groupName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Fetch each inline policy document
-	for _, policyName := range listOutput.PolicyNames {
-		policyOutput, err := c.iamClient.GetGroupPolicy(ctx, &iam.GetGroupPolicyInput{
-			GroupName:  &groupName,
-			PolicyName: &policyName,
-		})
+	for pager.HasMorePages() {
+		listOutput, err := pager.NextPage(ctx)
 		if err != nil {
-			if c.debug {
-				fmt.Fprintf(os.Stderr, "DEBUG: Failed to get inline policy %s for group %s: %v\n", policyName, groupName, err)
-			}
-			continue
+			return nil, err
 		}
 
-		if policyOutput.PolicyDocument != nil {
-			policyDoc, err := policy.Parse(*policyOutput.PolicyDocument)
+		for _, policyName := range listOutput.PolicyNames {
+			policyOutput, err := c.iamClient.GetGroupPolicy(ctx, &iam.GetGroupPolicyInput{
+				GroupName:  &groupName,
+				PolicyName: &policyName,
+			})
 			if err != nil {
-				if c.debug {
-					fmt.Fprintf(os.Stderr, "DEBUG: Failed to parse inline policy %s: %v\n", policyName, err)
-				}
-				continue
+				return nil, fmt.Errorf("get inline policy %s: %w", policyName, err)
 			}
-			policies = append(policies, *policyDoc)
+
+			if policyOutput.PolicyDocument != nil {
+				policyDoc, err := policy.Parse(*policyOutput.PolicyDocument)
+				if err != nil {
+					c.addWarning("IAM group %s: could not parse inline policy %s (%v)", groupName, policyName, err)
+					continue
+				}
+				policies = append(policies, *policyDoc)
+			}
 		}
 	}
 
@@ -132,30 +122,28 @@ func (c *Collector) getGroupInlinePolicies(ctx context.Context, groupName string
 func (c *Collector) getGroupAttachedPolicies(ctx context.Context, groupName string) ([]types.PolicyDocument, error) {
 	var policies []types.PolicyDocument
 
-	// List attached managed policies
-	listOutput, err := c.iamClient.ListAttachedGroupPolicies(ctx, &iam.ListAttachedGroupPoliciesInput{
+	pager := iam.NewListAttachedGroupPoliciesPaginator(c.iamClient, &iam.ListAttachedGroupPoliciesInput{
 		GroupName: &groupName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Fetch each managed policy document
-	for _, attachedPolicy := range listOutput.AttachedPolicies {
-		if attachedPolicy.PolicyArn == nil {
-			continue
-		}
-
-		policyDoc, err := c.getManagedPolicyDocument(ctx, *attachedPolicy.PolicyArn)
+	for pager.HasMorePages() {
+		listOutput, err := pager.NextPage(ctx)
 		if err != nil {
-			if c.debug {
-				fmt.Fprintf(os.Stderr, "DEBUG: Failed to get managed policy %s: %v\n", *attachedPolicy.PolicyArn, err)
-			}
-			continue
+			return nil, err
 		}
 
-		if policyDoc != nil {
-			policies = append(policies, *policyDoc)
+		for _, attachedPolicy := range listOutput.AttachedPolicies {
+			if attachedPolicy.PolicyArn == nil {
+				continue
+			}
+
+			policyDoc, err := c.getManagedPolicyDocument(ctx, *attachedPolicy.PolicyArn)
+			if err != nil {
+				return nil, fmt.Errorf("get managed policy %s: %w", *attachedPolicy.PolicyArn, err)
+			}
+
+			if policyDoc != nil {
+				policies = append(policies, *policyDoc)
+			}
 		}
 	}
 
@@ -166,18 +154,18 @@ func (c *Collector) getGroupAttachedPolicies(ctx context.Context, groupName stri
 func (c *Collector) getGroupMembers(ctx context.Context, groupName string) ([]string, error) {
 	var memberARNs []string
 
-	// GetGroup returns group details including members
-	output, err := c.iamClient.GetGroup(ctx, &iam.GetGroupInput{
+	pager := iam.NewGetGroupPaginator(c.iamClient, &iam.GetGroupInput{
 		GroupName: &groupName,
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Extract user ARNs from group members
-	for _, user := range output.Users {
-		if user.Arn != nil {
-			memberARNs = append(memberARNs, *user.Arn)
+	for pager.HasMorePages() {
+		output, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, user := range output.Users {
+			if user.Arn != nil {
+				memberARNs = append(memberARNs, *user.Arn)
+			}
 		}
 	}
 

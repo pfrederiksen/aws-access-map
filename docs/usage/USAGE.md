@@ -1,6 +1,6 @@
 # Usage Guide
 
-Complete command reference for aws-access-map.
+Complete command reference for aws-access-map. What an answer is allowed to mean is in [SECURITY.md](../SECURITY.md).
 
 ## Table of Contents
 
@@ -34,7 +34,7 @@ aws-access-map collect [OPTIONS]
 | `--include-scps` | bool | `false` | Collect Service Control Policies (requires Organizations access) |
 | `--all-accounts` | bool | `false` | Collect from all accounts in organization |
 | `--role-name` | string | `OrganizationAccountAccessRole` | Role to assume in member accounts (with `--all-accounts`) |
-| `--incremental` | bool | `false` | Use incremental caching (10x faster for large accounts) |
+| `--incremental` | bool | `false` | Full collection, then print what changed versus the previous cache |
 | `--cache` | bool | `false` | Force use cached data (fail if missing/stale) |
 | `--no-cache` | bool | `false` | Force fresh collection, bypass cache |
 | `--cache-ttl` | duration | `24h` | Cache time-to-live (e.g., `12h`, `30m`, `2h30m`) |
@@ -54,7 +54,7 @@ aws-access-map collect --output prod-account.json
 # Include SCPs from Organizations
 aws-access-map collect --include-scps
 
-# Incremental collection (10x faster for large accounts)
+# Full collection, then a diff against the previous cache
 aws-access-map collect --incremental
 ```
 
@@ -83,7 +83,9 @@ aws-access-map collect --all-accounts
 - Per-account collection results (principals, resources, policies)
 - Organization-wide SCPs (automatically collected)
 - OU hierarchy for each account
-- Success/failure counts and error details
+- Success/failure counts, failed account IDs, and any per-account collection warnings
+
+The caller account is collected with the current credentials. Member accounts are assumed into sequentially (session name `aws-access-map`). `who-can`, `path`, and `report` do not query this multi-account file; they query the caller account. Use the JSON output when you need the organization-wide dump.
 
 ### Caching Behavior
 
@@ -102,7 +104,13 @@ aws-access-map collect --all-accounts
 - Ignores existing cache
 - Saves new data to cache
 
-**Cache location:** `~/.aws-access-map/cache/{accountID}-{timestamp}.json`
+**Cache location:** `~/.aws-access-map/cache/{accountID}-{timestamp}.json` (directory mode `0700`, files mode `0600`).
+
+`who-can`, `path`, and `report` read this cache and do not write it. On a miss they collect without SCPs. `collect` is what writes the cache, including SCPs when you passed `--include-scps`.
+
+Output JSON (`-o` / `--output`) is mode `0600`. It is a copy of your policies. Do not commit it.
+
+If a service could not be listed, or a policy could not be read, the summary includes `Collection incomplete` and the JSON result includes `warnings`. An empty service with no warning means the account has nothing of that type. An empty service with a warning means we do not know.
 
 ### What It Collects
 
@@ -897,17 +905,17 @@ aws-access-map who-can "*" --action "*" --format json | \
 
 ### Performance
 
-1. **Use caching** - Default behavior uses cache automatically
-2. **Incremental mode** - Use `--incremental` for 10x speedup on large accounts (v0.7.0)
-3. **Collect once, query many** - Collection is slow (~2-3s), queries are fast (<100ms)
-4. **Multi-account** - Collection is parallelized across accounts
-5. **Local simulation** - Use `simulate` commands to test without AWS API calls
+1. **Collect once, then query** — `who-can`, `path`, and `report` reuse a fresh cache. The graph walk is milliseconds. The time is the AWS collection on a miss.
+2. **`--incremental` compares, it does not skip** — the command still lists the account, then tells you what changed.
+3. **One region per run** — pass `--region` for each region whose queues, keys, and functions you need. S3 bucket listing is global.
+4. **Multi-account is sequential** — `--all-accounts` assumes into each active member account one at a time.
+5. **`simulate` for CI** — test a saved JSON file with no AWS credentials. See [SECURITY.md](../SECURITY.md) for what that answer does and does not mean.
 
 ### Security
 
-1. **Least privilege** - See [PERMISSIONS.md](PERMISSIONS.md) for minimal required permissions
-2. **Read-only** - aws-access-map never modifies your AWS account
-3. **Local cache** - All data stored locally, never sent externally
+1. **Least privilege** — [PERMISSIONS.md](PERMISSIONS.md). Use an audit role, not `AdministratorAccess`.
+2. **Read-only** — collection does not write to AWS, and it does not read secret values or object bodies.
+3. **Local files** — cache and `-o` output stay on this machine, mode `0600`. They are still sensitive. [SECURITY.md](../SECURITY.md) is the trust model for answers and files.
 
 ### Debugging
 

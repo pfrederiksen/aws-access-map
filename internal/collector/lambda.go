@@ -23,10 +23,7 @@ func (c *Collector) collectLambdaResources(ctx context.Context) ([]*types.Resour
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have Lambda permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list Lambda functions (may lack permissions): %v\n", err)
-			}
+			c.addWarning("Lambda: could not list functions (%v). Function resource policies were not collected. Listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 
@@ -55,7 +52,7 @@ func (c *Collector) collectLambdaResources(ctx context.Context) ([]*types.Resour
 				// Check if it's a ResourceNotFoundException (expected for functions without policies)
 				errStr := err.Error()
 				if strings.Contains(errStr, "ResourceNotFoundException") ||
-				   strings.Contains(errStr, "does not have a resource policy") {
+					strings.Contains(errStr, "does not have a resource policy") {
 					// No policy is fine, continue
 					resources = append(resources, resource)
 					continue

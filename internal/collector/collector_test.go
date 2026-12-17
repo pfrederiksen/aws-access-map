@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -79,5 +80,21 @@ func TestExtractAccountIDFromARN_EdgeCases(t *testing.T) {
 	want = ""
 	if got != want {
 		t.Errorf("extractAccountIDFromARN(%q) = %q, want %q", arn, got, want)
+	}
+}
+
+func TestValidateRoleName(t *testing.T) {
+	valid := []string{"OrganizationAccountAccessRole", "CustomAuditRole", "team/AuditRole", "role_name-1"}
+	for _, name := range valid {
+		if err := ValidateRoleName(name); err != nil {
+			t.Errorf("ValidateRoleName(%q) unexpected error: %v", name, err)
+		}
+	}
+
+	invalid := []string{"", "../Admin", "/Admin", "Admin/", "role:name", "role name", strings.Repeat("a", 129)}
+	for _, name := range invalid {
+		if err := ValidateRoleName(name); err == nil {
+			t.Errorf("ValidateRoleName(%q) expected error", name)
+		}
 	}
 }

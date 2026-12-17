@@ -1,37 +1,32 @@
-# Documentation Index
+# Documentation
 
-This directory contains all documentation for aws-access-map, organized by audience.
+Start with the [README](../README.md). If you will act on a result, read the security model first.
 
-## 📖 For Users
+## Read this first
 
-**[usage/](usage/)** - How to use aws-access-map
+- **[SECURITY.md](SECURITY.md)** — what a result means, what is not collected, condition defaults, and how policy files are stored
 
-- **[USAGE.md](usage/USAGE.md)** - Complete command reference and options
-- **[EXAMPLES.md](usage/EXAMPLES.md)** - Real-world scenarios (debugging, audits, incident response)
-- **[PERMISSIONS.md](usage/PERMISSIONS.md)** - AWS IAM permissions required
-- **[COST.md](usage/COST.md)** - AWS API cost estimates
+## For users
 
-## 👩‍💻 For Developers
+- **[usage/USAGE.md](usage/USAGE.md)** — command reference
+- **[usage/EXAMPLES.md](usage/EXAMPLES.md)** — audits, debugging, incident response, CI
+- **[usage/PERMISSIONS.md](usage/PERMISSIONS.md)** — IAM actions the collector calls
+- **[usage/COST.md](usage/COST.md)** — AWS API cost. IAM reads are free; the constraint is time and permissions, not a bill
 
-**[development/](development/)** - Contributing and development
+## For contributors
 
-- **[ARCHITECTURE.md](development/ARCHITECTURE.md)** - Architecture and development patterns
-- **[TESTING.md](development/TESTING.md)** - Testing guide and coverage targets
-- **[RELEASING.md](development/RELEASING.md)** - Release process and versioning
-- **[GITHUB-SETUP.md](development/GITHUB-SETUP.md)** - CI/CD and GitHub configuration
+- **[development/ARCHITECTURE.md](development/ARCHITECTURE.md)** — packages, evaluation order, how to add a collector
+- **[development/TESTING.md](development/TESTING.md)** — how tests are organized
+- **[development/RELEASING.md](development/RELEASING.md)** — tags, GoReleaser, Homebrew
+- **[development/GITHUB-SETUP.md](development/GITHUB-SETUP.md)** — CI configuration
+- **[../CONTRIBUTING.md](../CONTRIBUTING.md)** — setup and pull requests
 
-## 📊 Project Management
+## Project history
 
-**[project/](project/)** - Roadmap and planning
+These are snapshots from earlier milestones. They are not the current behavior. Use SECURITY.md, ARCHITECTURE.md, and the README.
 
-- **[ROADMAP.md](project/ROADMAP.md)** - Future features and priorities
-- **[MVP-CHECKLIST.md](project/MVP-CHECKLIST.md)** - Internal development checklist
-- **[READY-FOR-RELEASE.md](project/READY-FOR-RELEASE.md)** - Pre-release checklist
-- **[DOC-SUMMARY.md](project/DOC-SUMMARY.md)** - Documentation index (legacy)
-- **[SOCIAL_POSTS.md](project/SOCIAL_POSTS.md)** - Marketing and social media content
-
-## Quick Links
-
-- **Getting Started**: [../README.md](../README.md)
-- **Contributing**: [../CONTRIBUTING.md](../CONTRIBUTING.md)
-- **License**: [../LICENSE](../LICENSE)
+- **[project/ROADMAP.md](project/ROADMAP.md)** — ideas not built yet
+- **[project/MVP-CHECKLIST.md](project/MVP-CHECKLIST.md)** — January 2026 MVP notes
+- **[project/READY-FOR-RELEASE.md](project/READY-FOR-RELEASE.md)** — v0.1 release notes
+- **[project/DOC-SUMMARY.md](project/DOC-SUMMARY.md)** — old index
+- **[project/SOCIAL_POSTS.md](project/SOCIAL_POSTS.md)** — launch drafts

@@ -23,10 +23,7 @@ func (c *Collector) collectECRResources(ctx context.Context) ([]*types.Resource,
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have ECR permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list ECR repositories (may lack permissions): %v\n", err)
-			}
+			c.addWarning("ECR: could not list repositories (%v). Repository policies were not collected. Listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 
@@ -55,7 +52,7 @@ func (c *Collector) collectECRResources(ctx context.Context) ([]*types.Resource,
 				// Check if it's a RepositoryPolicyNotFoundException (expected for repos without policies)
 				errStr := err.Error()
 				if strings.Contains(errStr, "RepositoryPolicyNotFoundException") ||
-				   strings.Contains(errStr, "does not have a policy") {
+					strings.Contains(errStr, "does not have a policy") {
 					// No policy is fine, continue
 					resources = append(resources, resource)
 					continue

@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/spf13/cobra"
 	"github.com/pfrederiksen/aws-access-map/internal/graph"
 	"github.com/pfrederiksen/aws-access-map/internal/query"
 	"github.com/pfrederiksen/aws-access-map/internal/simulation"
 	"github.com/pfrederiksen/aws-access-map/pkg/types"
+	"github.com/spf13/cobra"
 )
 
 // simulateCmd returns the simulate command group

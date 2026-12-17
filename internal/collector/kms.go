@@ -20,10 +20,7 @@ func (c *Collector) collectKMSResources(ctx context.Context) ([]*types.Resource,
 	for paginator.HasMorePages() {
 		output, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have KMS permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list KMS keys (may lack permissions): %v\n", err)
-			}
+			c.addWarning("KMS: could not list keys (%v). Key policies were not collected. KMS listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 

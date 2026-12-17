@@ -16,10 +16,7 @@ func (c *Collector) collectS3Resources(ctx context.Context) ([]*types.Resource, 
 	// List all buckets
 	listOutput, err := c.s3Client.ListBuckets(ctx, &s3.ListBucketsInput{})
 	if err != nil {
-		// If we don't have S3 permissions, that's OK - just return empty
-		if c.debug {
-			fmt.Printf("DEBUG: Failed to list S3 buckets (may lack permissions): %v\n", err)
-		}
+		c.addWarning("S3: could not list buckets (%v). Bucket policies were not collected.", err)
 		return resources, nil
 	}
 
@@ -27,6 +24,7 @@ func (c *Collector) collectS3Resources(ctx context.Context) ([]*types.Resource, 
 		fmt.Printf("DEBUG: Found %d S3 buckets\n", len(listOutput.Buckets))
 	}
 
+	var unread int
 	for _, bucket := range listOutput.Buckets {
 		if bucket.Name == nil {
 			continue
@@ -55,10 +53,10 @@ func (c *Collector) collectS3Resources(ctx context.Context) ([]*types.Resource, 
 				continue
 			}
 
-			// For other errors, log but continue (may be access denied)
 			if c.debug {
 				fmt.Printf("DEBUG: Failed to get policy for bucket %s: %v\n", *bucket.Name, err)
 			}
+			unread++
 			resources = append(resources, resource)
 			continue
 		}
@@ -70,7 +68,7 @@ func (c *Collector) collectS3Resources(ctx context.Context) ([]*types.Resource, 
 				if c.debug {
 					fmt.Printf("DEBUG: Failed to parse policy for bucket %s: %v\n", *bucket.Name, err)
 				}
-				// Add resource without policy rather than failing completely
+				unread++
 				resources = append(resources, resource)
 				continue
 			}
@@ -78,6 +76,10 @@ func (c *Collector) collectS3Resources(ctx context.Context) ([]*types.Resource, 
 		}
 
 		resources = append(resources, resource)
+	}
+
+	if unread > 0 {
+		c.addWarning("S3: %d bucket policies could not be read. Those buckets are included without a policy, so public or cross-account access on them may be missing.", unread)
 	}
 
 	return resources, nil

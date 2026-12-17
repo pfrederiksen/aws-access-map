@@ -8,7 +8,9 @@ This document details the AWS IAM permissions required to run `aws-access-map` s
 
 ## Minimum Required Permissions
 
-These permissions are required for basic functionality (collecting IAM principals and policies):
+Account identity uses `sts:GetCallerIdentity`, which every authenticated principal can call. You do not need `iam:GetUser`.
+
+These permissions are required to collect IAM principals and policies:
 
 ```json
 {
@@ -18,7 +20,6 @@ These permissions are required for basic functionality (collecting IAM principal
       "Sid": "IAMReadAccess",
       "Effect": "Allow",
       "Action": [
-        "iam:GetUser",
         "iam:ListUsers",
         "iam:ListUserPolicies",
         "iam:GetUserPolicy",
@@ -274,7 +275,6 @@ Here's a complete IAM policy with all permissions for full `aws-access-map` func
       "Sid": "IAMReadAccess",
       "Effect": "Allow",
       "Action": [
-        "iam:GetUser",
         "iam:ListUsers",
         "iam:ListUserPolicies",
         "iam:GetUserPolicy",
@@ -420,13 +420,13 @@ If you see errors like:
 2. Verify Organizations permissions are attached to your user/role
 3. If not needed, run without `--include-scps` flag
 
-### "User: ... is not authorized to perform: iam:GetUser"
+### "failed to get account ID" / `sts:GetCallerIdentity`
 
-**Symptom**: `failed to get account ID: AccessDenied`
+**Symptom**: collection stops before listing users or roles.
 
-**Cause**: Missing IAM GetUser permission
+**Cause**: The credentials are missing, expired, or not valid for STS. This is not an `iam:GetUser` failure. Identity works for IAM users, assumed roles, SSO, and instance roles.
 
-**Solution**: Add `iam:GetUser` action to your policy
+**Solution**: Fix the profile (`--profile`), region, or session token. `aws sts get-caller-identity` should succeed with the same credentials.
 
 ### "Resource policies not collected"
 

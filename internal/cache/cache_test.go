@@ -3,6 +3,7 @@ package cache
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -346,6 +347,50 @@ func TestGetCacheInfo(t *testing.T) {
 	age := time.Since(modTime)
 	if age > 1*time.Minute {
 		t.Errorf("Cache file is too old: %v", age)
+	}
+}
+
+func TestSave_RejectsUnsafeAccountID(t *testing.T) {
+	err := Save("../../tmp/pwned", &types.CollectionResult{AccountID: "x"})
+	if err == nil {
+		t.Fatal("expected path-like account ID to be rejected")
+	}
+}
+
+func TestSave_PrivatePermissions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("unix permission bits are not enforced on Windows")
+	}
+
+	accountID := "123456789012"
+	t.Cleanup(func() { _ = Clear(accountID) })
+
+	if err := Save(accountID, &types.CollectionResult{AccountID: accountID, Regions: []string{"us-east-1"}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+
+	cacheDir, err := getCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirInfo, err := os.Stat(cacheDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dirInfo.Mode().Perm() != 0o700 {
+		t.Errorf("cache dir mode %o, want 0700", dirInfo.Mode().Perm())
+	}
+
+	cacheFile, err := findLatestCacheFile(cacheDir, accountID)
+	if err != nil || cacheFile == "" {
+		t.Fatalf("cache file: %v %q", err, cacheFile)
+	}
+	fileInfo, err := os.Stat(cacheFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fileInfo.Mode().Perm() != 0o600 {
+		t.Errorf("cache file mode %o, want 0600", fileInfo.Mode().Perm())
 	}
 }
 

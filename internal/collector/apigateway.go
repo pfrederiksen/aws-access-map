@@ -22,10 +22,7 @@ func (c *Collector) collectAPIGatewayResources(ctx context.Context, accountID st
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have API Gateway permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list API Gateway REST APIs (may lack permissions): %v\n", err)
-			}
+			c.addWarning("API Gateway: could not list REST APIs (%v). Resource policies were not collected. Listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 

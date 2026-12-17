@@ -252,54 +252,22 @@ echo "✅ Policies validated successfully"
   --data test-policies.json
 ```
 
-## Incremental Collection (v0.7.0)
+## What changed since the last collection
 
-### Faster collection for large accounts
+`--incremental` still lists the account. After the collection it compares policy hashes with the previous cache and prints the diff. Use it when you want a change summary, not when you want fewer API calls.
+
 ```bash
-# First run: full collection (baseline)
-time ./build/aws-access-map collect --no-cache -o data.json
-# Time: 30 seconds (1000 resources)
+# Baseline
+aws-access-map collect --no-cache -o data.json
 
-# Subsequent runs: incremental (delta only)
-time ./build/aws-access-map collect --incremental -o data.json
-# Time: 3 seconds (no changes)
+# Later: full collection, plus "N added, M modified, K removed"
+aws-access-map collect --incremental -o data.json
 
-# After AWS change
-aws s3api put-bucket-policy --bucket my-bucket --policy file://policy.json
-
-# Incremental detects and fetches only changed resource
-time ./build/aws-access-map collect --incremental -o data.json
-# Time: 5 seconds (1 changed resource)
+# Same diff, with the hash details on stderr
+aws-access-map collect --incremental --debug
 ```
 
-### View incremental statistics
-```bash
-# Enable debug to see what changed
-./build/aws-access-map collect --incremental --debug
-
-# Example output:
-# === Incremental Collection Stats ===
-# Mode: incremental
-# Duration: 3.45 seconds
-# Resources Fetched: 10
-# Resources Cached: 990
-# Change Percentage: 1.00%
-```
-
-### Use in CI/CD for speed
-```bash
-#!/bin/bash
-# fast-ci-check.sh
-
-# First CI run: full collection
-./build/aws-access-map collect --no-cache -o baseline.json
-
-# Subsequent CI runs: incremental (10x faster)
-./build/aws-access-map collect --incremental -o data.json
-
-# Run security checks
-./build/aws-access-map who-can "*" --action "*"
-```
+Repeated `who-can` / `path` / `report` calls within the cache TTL do skip AWS, because they read the cache `collect` wrote. They do not refresh it. Pass `--no-cache` on those commands to force a new read, or run `collect` again.
 
 ## CI/CD Integration
 

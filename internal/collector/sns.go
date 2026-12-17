@@ -20,10 +20,7 @@ func (c *Collector) collectSNSResources(ctx context.Context) ([]*types.Resource,
 	for paginator.HasMorePages() {
 		output, err := paginator.NextPage(ctx)
 		if err != nil {
-			// If we don't have SNS permissions, that's OK - just return empty
-			if c.debug {
-				fmt.Printf("DEBUG: Failed to list SNS topics (may lack permissions): %v\n", err)
-			}
+			c.addWarning("SNS: could not list topics (%v). Topic policies were not collected. SNS listing is regional; pass --region for each region you care about.", err)
 			return resources, nil
 		}
 

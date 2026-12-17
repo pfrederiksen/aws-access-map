@@ -102,7 +102,7 @@ func TestResolveGroupMemberships(t *testing.T) {
 			},
 		},
 		{
-			name: "Empty users list",
+			name:  "Empty users list",
 			users: []*types.Principal{},
 			groupMemberships: map[string][]string{
 				"arn:aws:iam::123456789012:user/ghost": {

@@ -7,6 +7,7 @@ type WhoCanOutput struct {
 	Resource   string            `json:"resource"`
 	Action     string            `json:"action"`
 	Principals []PrincipalOutput `json:"principals"`
+	Notes      []string          `json:"notes,omitempty"`
 }
 
 // PathsOutput represents JSON output for path command
@@ -15,6 +16,7 @@ type PathsOutput struct {
 	To     string       `json:"to"`
 	Action string       `json:"action"`
 	Paths  []PathOutput `json:"paths"`
+	Notes  []string     `json:"notes,omitempty"`
 }
 
 // PathOutput represents a single access path
@@ -38,6 +40,7 @@ type ReportOutput struct {
 	AccountID   string          `json:"account_id"`
 	GeneratedAt string          `json:"generated_at"`
 	Findings    []FindingOutput `json:"findings"`
+	Notes       []string        `json:"notes,omitempty"`
 }
 
 // FindingOutput represents a single security finding
@@ -75,6 +78,7 @@ type CollectOutput struct {
 	PrincipalCount int               `json:"principal_count"`
 	ResourceCount  int               `json:"resource_count"`
 	SCPCount       int               `json:"scp_count"`
+	Warnings       []string          `json:"warnings,omitempty"`
 	Principals     []PrincipalOutput `json:"principals,omitempty"`
 	Resources      []ResourceOutput  `json:"resources,omitempty"`
 	SCPs           []SCPOutput       `json:"scps,omitempty"`

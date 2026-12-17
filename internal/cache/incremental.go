@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/pfrederiksen/aws-access-map/internal/collector"
@@ -13,13 +14,13 @@ import (
 
 // IncrementalStats tracks statistics for incremental collection
 type IncrementalStats struct {
-	Mode             string        `json:"mode"` // "full" or "incremental"
-	DurationSeconds  float64       `json:"duration_seconds"`
-	ResourcesTotal   int           `json:"resources_total"`
-	ResourcesFetched int           `json:"resources_fetched"`
-	ResourcesCached  int           `json:"resources_cached"`
-	ChangePercentage float64       `json:"change_percentage"`
-	Changes          *ChangeSet    `json:"changes,omitempty"`
+	Mode             string     `json:"mode"` // "full" or "incremental"
+	DurationSeconds  float64    `json:"duration_seconds"`
+	ResourcesTotal   int        `json:"resources_total"`
+	ResourcesFetched int        `json:"resources_fetched"`
+	ResourcesCached  int        `json:"resources_cached"`
+	ChangePercentage float64    `json:"change_percentage"`
+	Changes          *ChangeSet `json:"changes,omitempty"`
 }
 
 // IncrementalCollect performs delta collection based on previous cache
@@ -102,15 +103,13 @@ func SaveWithMetadata(accountID string, result *types.CollectionResult) error {
 		return fmt.Errorf("failed to extract metadata")
 	}
 
-	// Get cache directory
-	cacheDir, err := getCacheDir()
-	if err != nil {
-		return fmt.Errorf("failed to get cache directory: %w", err)
+	if err := validateAccountID(accountID); err != nil {
+		return err
 	}
 
-	// Create cache directory if it doesn't exist
-	if err := os.MkdirAll(cacheDir, 0755); err != nil {
-		return fmt.Errorf("failed to create cache directory: %w", err)
+	cacheDir, err := ensureCacheDir()
+	if err != nil {
+		return fmt.Errorf("failed to get cache directory: %w", err)
 	}
 
 	metadataPath := getMetadataFilePath(accountID, cacheDir)
@@ -121,9 +120,11 @@ func SaveWithMetadata(accountID string, result *types.CollectionResult) error {
 		return fmt.Errorf("failed to marshal metadata: %w", err)
 	}
 
-	// Write metadata to file
-	if err := os.WriteFile(metadataPath, data, 0644); err != nil {
+	if err := os.WriteFile(metadataPath, data, cacheFileMode); err != nil {
 		return fmt.Errorf("failed to write metadata file: %w", err)
+	}
+	if err := os.Chmod(metadataPath, cacheFileMode); err != nil {
+		return fmt.Errorf("failed to set metadata file permissions: %w", err)
 	}
 
 	return nil
@@ -131,7 +132,10 @@ func SaveWithMetadata(accountID string, result *types.CollectionResult) error {
 
 // LoadMetadata loads metadata for an account if it exists
 func LoadMetadata(accountID string) (*CacheMetadata, error) {
-	// Get cache directory
+	if err := validateAccountID(accountID); err != nil {
+		return nil, err
+	}
+
 	cacheDir, err := getCacheDir()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get cache directory: %w", err)
@@ -160,7 +164,7 @@ func LoadMetadata(accountID string) (*CacheMetadata, error) {
 
 // getMetadataFilePath returns the path to the metadata file for an account
 func getMetadataFilePath(accountID, cacheDir string) string {
-	return cacheDir + "/" + accountID + "-metadata.json"
+	return filepath.Join(cacheDir, accountID+"-metadata.json")
 }
 
 // ShouldUseIncremental determines if incremental collection should be used
@@ -213,9 +217,10 @@ func PrintIncrementalStats(stats *IncrementalStats, debug bool) {
 	fmt.Fprintf(os.Stderr, "Total Resources: %d\n", stats.ResourcesTotal)
 
 	if stats.Mode == "incremental" {
-		fmt.Fprintf(os.Stderr, "Resources Fetched: %d\n", stats.ResourcesFetched)
-		fmt.Fprintf(os.Stderr, "Resources Cached: %d\n", stats.ResourcesCached)
+		fmt.Fprintf(os.Stderr, "Resources changed since previous cache: %d\n", stats.ResourcesFetched)
+		fmt.Fprintf(os.Stderr, "Resources unchanged: %d\n", stats.ResourcesCached)
 		fmt.Fprintf(os.Stderr, "Change Percentage: %.2f%%\n", stats.ChangePercentage)
+		fmt.Fprintf(os.Stderr, "Note: incremental mode still performs a full AWS collection, then compares it to the previous cache.\n")
 
 		if stats.Changes != nil && stats.Changes.HasChanges() {
 			fmt.Fprintf(os.Stderr, "\nChanges Detected:\n")

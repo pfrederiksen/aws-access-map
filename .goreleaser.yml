@@ -107,11 +107,6 @@ release:
     go install github.com/pfrederiksen/aws-access-map/cmd/aws-access-map@{{.Tag}}
     ```
 
-    **Docker:**
-    ```bash
-    docker pull ghcr.io/pfrederiksen/aws-access-map:{{.Tag}}
-    ```
-
     ---
 
 

@@ -6,11 +6,13 @@
 
 `aws-access-map` is a local-first CLI that collects IAM and resource policies from your AWS account (or organization), builds an in-memory access graph, and answers questions like who can perform an action on a resource—including role-assumption chains, SCPs, permission boundaries, conditions, and NotAction/NotResource logic. One command, one answer, no UI required.
 
-✅ **100% free** • ⚡ **3 second queries** • 🔒 **Local & private** • 📖 **Open source**
+✅ **Free** • 🔒 **Local and read-only** • 📖 **Open source**
+
+A graph query is milliseconds once the policies are in memory. Collecting them takes longer and depends on the account. Read [docs/SECURITY.md](docs/SECURITY.md) before you treat an answer as what AWS would allow.
 
 ---
 
-📚 **Documentation**: [Examples](docs/usage/EXAMPLES.md) · [Usage Guide](docs/usage/USAGE.md) · [Permissions](docs/usage/PERMISSIONS.md) · [Cost](docs/usage/COST.md) · [Architecture](docs/development/ARCHITECTURE.md) · [Testing](docs/development/TESTING.md) · [Releasing](docs/development/RELEASING.md) · [Docs index](docs/README.md)
+📚 **Documentation**: [Security model](docs/SECURITY.md) · [Examples](docs/usage/EXAMPLES.md) · [Usage Guide](docs/usage/USAGE.md) · [Permissions](docs/usage/PERMISSIONS.md) · [Cost](docs/usage/COST.md) · [Architecture](docs/development/ARCHITECTURE.md) · [Docs index](docs/README.md)
 
 ---
 
@@ -53,7 +55,7 @@ aws-access-map report --high-risk
 - ✅ IAM groups — membership inheritance
 - ✅ Condition evaluation (22 operators: String, Bool, IP, Numeric, Date, ARN)
 - ✅ Multi-account via AWS Organizations
-- ✅ Incremental caching on `collect` — faster re-collection for large accounts
+- ✅ Local cache on `collect` (24h). `--incremental` diffs that cache after a full collection; it does not skip AWS calls
 - ✅ Policy simulation — test local policy files without AWS
 
 **Security analysis via `report` (13 pattern detectors):**
@@ -147,7 +149,7 @@ aws-access-map collect --no-cache
 # Include Service Control Policies (single-account)
 aws-access-map collect --include-scps
 
-# Incremental collection (delta vs previous cache; large accounts)
+# Full collection, then a summary of what changed since the previous cache
 aws-access-map collect --incremental
 ```
 
@@ -157,9 +159,9 @@ aws-access-map collect --incremental
 | `--include-scps` | `false` | Collect SCPs (needs Organizations access) |
 | `--all-accounts` | `false` | Collect from every account in the org |
 | `--role-name` | `OrganizationAccountAccessRole` | Role assumed in member accounts |
-| `--incremental` | `false` | Delta collection against previous cache |
+| `--incremental` | `false` | Full collection, then report adds, modifications, and removals versus the previous cache |
 
-**Caching (single-account `collect` only):** data is stored under `~/.aws-access-map/cache/` with a default TTL of **24h**. Use `--cache` to require a valid cache (fail if missing/stale), `--no-cache` to always fetch fresh, or `--cache-ttl` (e.g. `12h`, `30m`) to change expiration. Caching is **not** supported with `--all-accounts`.
+**Caching (single-account only):** data is stored under `~/.aws-access-map/cache/` (directory `0700`, files `0600`) with a default TTL of **24h**. `collect` reads the cache first and writes it after a fresh collection. `who-can`, `path`, and `report` read that cache and do not overwrite it, so a cache built with `--include-scps` keeps its SCPs. Use `--cache` to fail when the entry is missing or stale, `--no-cache` to always fetch, or `--cache-ttl` (for example `12h` or `30m`) to change expiration. Caching is not used with `--all-accounts`.
 
 ### `who-can` — find principals with access
 
@@ -176,7 +178,7 @@ aws-access-map who-can "*" --action "*" \
   --mfa
 ```
 
-`--action` is required. Live `who-can` / `path` / `report` collect from AWS on each run; use `simulate` with `--data` to query a saved collection file offline.
+`--action` is required. These commands use a fresh single-account cache when one exists, and collect without SCPs on a cache miss. They do not write the cache. For an offline file, use `simulate` with `--data`. For organization guardrails, `collect --include-scps` first, then query.
 
 ### `path` — discover access paths
 
@@ -282,8 +284,8 @@ IAM permission requirements: [docs/usage/PERMISSIONS.md](docs/usage/PERMISSIONS.
 
 | Path | Purpose |
 |------|---------|
-| `aws-access-data.json` | Default `collect` output in the current working directory |
-| `~/.aws-access-map/cache/` | Per-account collection cache (`{accountID}-{timestamp}.json`) |
+| `aws-access-data.json` | Default `collect` output, mode `0600`. Policies. Do not commit it. |
+| `~/.aws-access-map/cache/` | Per-account cache, directory `0700`, files `0600` (`{accountID}-{timestamp}.json`) |
 
 ## Output and exit codes
 
@@ -312,9 +314,11 @@ aws-access-map collect --all-accounts
 aws-access-map collect --all-accounts --role-name CustomAuditRole
 ```
 
+The caller account is read with the current credentials. Other active accounts are assumed into, one at a time, with session name `aws-access-map`. The JSON file is a map of accounts. `who-can`, `path`, and `report` do not read that file; they query the caller account. Inspect the file directly, or collect a single account when you want those commands.
+
 **Requirements:**
 
-- Run from the AWS Organizations management account
+- Run from the AWS Organizations management account, or a delegated admin that can list accounts and assume the member role
 - Cross-account role in member accounts (default: `OrganizationAccountAccessRole`)
 - See [docs/usage/PERMISSIONS.md](docs/usage/PERMISSIONS.md)
 
@@ -327,14 +331,14 @@ aws-access-map who-can "*" --action "*" --source-ip "203.0.113.50"
 aws-access-map who-can "arn:aws:iam::*:*" --action "iam:*" --mfa
 ```
 
-### Incremental caching
+### What changed since last time
 
 ```bash
-aws-access-map collect --no-cache      # full collection
-aws-access-map collect --incremental   # delta when prior cache exists
+aws-access-map collect --no-cache      # full collection, writes the cache
+aws-access-map collect --incremental   # full collection, then a diff against the previous cache
 ```
 
-Tracks resource metadata (policy hashes / LastModified), fetches only changes when possible, and falls back to a full collection when needed.
+`--incremental` always calls AWS. It hashes the new policies, compares them with the previous cache, and prints how many resources were added, modified, or removed.
 
 ### IAM groups
 
@@ -378,17 +382,30 @@ See [docs/usage/PERMISSIONS.md](docs/usage/PERMISSIONS.md) for required IAM perm
 2. **Graph** — builds an in-memory structure (principals → actions → resources)
 3. **Query** — traverses the graph (BFS for paths) and evaluates SCPs, boundaries, sessions, denies/allows, and conditions
 
+## Before you trust a result
+
+The graph is only as complete as the collection, and the condition context is only what you passed.
+
+- Warnings mean something was not read. A missing service under-reports access. A missing permission boundary can over-report it.
+- Regional resources outside `--region` are absent. S3 buckets are listed globally.
+- SCPs are included only when the data was collected with `--include-scps` or `--all-accounts`.
+- With no `--source-ip`, IP conditions are treated as matching. With no `--mfa` or `--org-id`, those allows do not match.
+- Unsupported condition operators are skipped on Allow and treated as a match on Deny.
+- This tool never reads secret values, object bodies, or queue messages.
+
+The full model, including file permissions and what is not collected, is [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Comparison
 
 | Feature | aws-access-map | AWS IAM Policy Simulator | Commercial Tools |
 |---------|----------------|--------------------------|------------------|
-| **Speed** | Seconds for typical accounts | Manual, one-at-a-time | Minutes (scanning) |
+| **Speed** | Milliseconds once policies are loaded; collection depends on account size | Manual, one-at-a-time | Minutes (scanning) |
 | **Cost** | Free | Free | Paid |
 | **Offline** | ✅ Yes (`simulate` + local files / cache) | ❌ No | ❌ Usually no |
 | **Multi-account** | ✅ Yes | ❌ No | ✅ Yes |
 | **Role chains** | ✅ Yes (BFS) | ❌ No | Limited |
 | **SCPs** | ✅ Yes | ✅ Yes | ✅ Yes |
-| **Conditions** | ✅ Yes (22 operators) | ✅ Yes | ✅ Yes |
+| **Conditions** | 22 operators; default context is partial ([security model](docs/SECURITY.md)) | ✅ Yes | ✅ Yes |
 | **CLI-first** | ✅ Yes | ❌ UI-based | Often UI-based |
 
 ## Roadmap
