@@ -8,7 +8,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.2
 	github.com/aws/aws-sdk-go-v2/service/apigateway v1.55.2
 	github.com/aws/aws-sdk-go-v2/service/ecr v1.55.1
-	github.com/aws/aws-sdk-go-v2/service/eventbridge v1.57.2
+	github.com/aws/aws-sdk-go-v2/service/eventbridge v1.57.3
 	github.com/aws/aws-sdk-go-v2/service/iam v1.71.0
 	github.com/aws/aws-sdk-go-v2/service/kms v1.66.0
 	github.com/aws/aws-sdk-go-v2/service/lambda v1.87.1
@@ -27,7 +27,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.20 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.20 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.20 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.9.8 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
